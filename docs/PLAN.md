@@ -1,7 +1,7 @@
 # Implementation Plan & Roadmap — Flowboard
 
-**Version:** 1.0
-**Status:** Draft
+**Version:** 1.2
+**Status:** M1 complete — M2 next
 **Last updated:** 2026-06-18
 **Companions:** [SRS.md](./SRS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
 
@@ -9,6 +9,10 @@ This plan turns the SRS into a sequenced, milestone-by-milestone build. Each mil
 **shippable checkpoint** with its own demo and tests. The order follows the architecture's
 dependency direction: foundation → domain → plumbing → realtime → AI, with quality running
 continuously.
+
+The product is a **monorepo**: a `backend/` (NestJS + Postgres + TypeORM) and a `frontend/`
+(Next.js). Each milestone has a backend track and, where it produces user-visible behavior, a
+frontend track.
 
 > Effort estimates assume one developer working part-time and are planning aids, not commitments.
 
@@ -39,32 +43,48 @@ M0 Foundation ─▶ M1 Tenancy/Auth ─▶ M2 Core Tracker ─▶ M3 Platform p
 ---
 
 ## M0 — Project Foundation & Infrastructure
-**Goal:** a running, observable, testable NestJS skeleton.
+**Goal:** a running, observable, testable NestJS backend + a Next.js frontend wired to it.
 
-- [ ] NestJS monorepo/app scaffold; `core/config` env schema + validation (fail-fast boot).
-- [ ] Database module (TypeORM/Prisma) + **migration setup** (no auto-sync); base repository stub.
-- [ ] `docker-compose`: app + postgres(pgvector) + redis.
-- [ ] `core/observability`: Pino logger, OTel tracing, Prometheus `/metrics`, `/health` (terminus).
-- [ ] `core/errors`: global exception filter + error envelope.
-- [ ] `api/openapi`: Swagger at `/docs`; API versioning `/v1`.
-- [ ] Jest + Supertest + **Testcontainers** wired; sample unit + e2e test green.
-- [ ] GitHub Actions CI: lint → typecheck → unit → integration → build.
+### M0 — Backend track (NestJS + Postgres + TypeORM)
+- [x] NestJS app scaffold; `core/config` env schema + validation (fail-fast boot).
+- [x] Database module (**TypeORM** + Postgres) + **migration setup** (no auto-sync); shared
+      `data-source.options` used by both runtime and CLI.
+- [x] `core/errors`: global exception filter + consistent error envelope.
+- [x] `core/logger`: Pino structured logging (pretty in dev, JSON in prod).
+- [x] `observability`: Prometheus `/metrics` (default runtime metrics) + `/health` (terminus, DB ping).
+- [x] `api`: Swagger at `/docs`; URI API versioning (`/v1`, health/metrics version-neutral).
+- [x] Jest unit test (green offline) + **Testcontainers** e2e (real Postgres) wired.
+- [ ] OpenTelemetry tracing — deferred to M3 (wired alongside queue/Redis spans).
+- [x] First real migration — landed in M1 with the identity entities.
 
-**Exit:** `docker-compose up` runs; health/metrics/swagger respond; CI green.
+### M0 — Frontend track (Next.js)
+- [x] Next.js (App Router) + TypeScript scaffold.
+- [x] `lib/api.ts` typed backend client; `.env` → `NEXT_PUBLIC_API_URL`.
+- [x] Landing page showing live **backend health + DB status** (connectivity proof).
+- [x] Base layout, global styles.
+
+### M0 — Infra / delivery
+- [x] `docker-compose`: postgres + redis + backend + frontend (healthchecks, depends_on).
+- [x] Multi-stage Dockerfiles for backend and frontend.
+- [x] GitHub Actions CI: backend (build → unit → e2e) + frontend (lint → build).
+
+**Exit:** `docker compose up --build` runs the stack; the Next.js page shows "Backend online" with
+DB status; `/docs`, `/health`, `/metrics` respond; CI green.
 **SRS:** NFR-OBS-*, NFR-TEST-1, FR-API-1/2/3, FR-API-4 (migrations).
+**Note:** pgvector image swap (`postgres` → `pgvector/pgvector`) is deferred to M6 when RAG needs it.
 
 ---
 
 ## M1 — Tenancy, Identity, Auth, RBAC
 **Goal:** secure multi-tenant foundation with structural isolation.
 
-- [ ] `identity/orgs`, `identity/users`: signup creates org + Owner *(FR-TEN-1)*.
-- [ ] `core/auth`: JWT + **refresh rotation**, revocation *(FR-TEN-2)*.
-- [ ] `core/tenancy`: `TenantContext` (request-scoped) + `@CurrentTenant()` + **TenantScopedRepository** *(FR-TEN-6)*.
-- [ ] `core/rbac`: `@Roles()` + `RolesGuard`, deny-by-default *(FR-TEN-4)*.
-- [ ] `identity/members`, `identity/teams`: membership + team hierarchy *(FR-TEN-4/5)*.
-- [ ] `identity/invites`: email invite → join (expiring, single-use) *(FR-TEN-3)*.
-- [ ] **Cross-tenant isolation test** in CI (asserts no entity leaks across orgs) *(NFR-SEC-1)*.
+- [x] `identity/orgs`, `identity/users`: signup creates org + Owner *(FR-TEN-1)*.
+- [x] `core/auth`: JWT + **refresh rotation**, revocation *(FR-TEN-2)*.
+- [x] `core/tenancy`: `TenantContext` (request-scoped) + `@CurrentTenant()` + **TenantScopedRepository** *(FR-TEN-6)*.
+- [x] `core/rbac`: `@Roles()` + `RolesGuard`, deny-by-default *(FR-TEN-4)*.
+- [x] `identity/members`, `identity/teams`: membership + team hierarchy *(FR-TEN-4/5)*.
+- [x] `identity/invites`: email invite → join (expiring, single-use) *(FR-TEN-3)*.
+- [x] **Cross-tenant isolation test** in CI (asserts no entity leaks across orgs) *(NFR-SEC-1)*.
 
 **Exit:** two orgs can't see each other's data — proven by an automated test.
 **SRS:** FR-TEN-1..6, NFR-SEC-1..3.

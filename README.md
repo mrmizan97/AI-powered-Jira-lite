@@ -25,7 +25,44 @@ search over their own data, and agentic actions — all within strict per-tenant
 
 ## Tech stack
 
-NestJS · PostgreSQL + pgvector · Redis · BullMQ · WebSockets · Claude (Anthropic) API · Docker
+**Backend:** NestJS · PostgreSQL + pgvector · TypeORM · Redis · BullMQ · WebSockets · Claude (Anthropic) API
+**Frontend:** Next.js (App Router) · React · TypeScript
+**Infra:** Docker · GitHub Actions
+
+## Repository layout
+
+```
+saas-tracker/
+├── backend/     NestJS API (Postgres + TypeORM)
+├── frontend/    Next.js app
+├── docs/        SRS, architecture, plan
+└── docker-compose.yml
+```
+
+## Quick start
+
+Prerequisites: Node 22+, Docker.
+
+```bash
+# 1. Start Postgres + Redis
+docker compose up -d postgres redis
+
+# 2. Backend
+cd backend
+cp .env.example .env
+npm install
+npm run start:dev          # http://localhost:3001  (Swagger at /docs)
+
+# 3. Frontend (new terminal)
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev                # http://localhost:3000
+```
+
+Health: `GET http://localhost:3001/health` · Metrics: `GET http://localhost:3001/metrics`
+
+Or run the whole stack: `docker compose up --build`.
 
 ## Documentation
 
