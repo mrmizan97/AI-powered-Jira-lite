@@ -1,0 +1,210 @@
+# Implementation Plan & Roadmap — Flowboard
+
+**Version:** 1.0
+**Status:** Draft
+**Last updated:** 2026-06-18
+**Companions:** [SRS.md](./SRS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
+
+This plan turns the SRS into a sequenced, milestone-by-milestone build. Each milestone is a
+**shippable checkpoint** with its own demo and tests. The order follows the architecture's
+dependency direction: foundation → domain → plumbing → realtime → AI, with quality running
+continuously.
+
+> Effort estimates assume one developer working part-time and are planning aids, not commitments.
+
+---
+
+## 0. Sequencing at a glance
+
+```
+M0 Foundation ─▶ M1 Tenancy/Auth ─▶ M2 Core Tracker ─▶ M3 Platform plumbing
+                                                              │
+                                          M4 Realtime ◀───────┘
+                                                              │
+   M5 AI: authoring+triage ─▶ M6 AI: RAG ─▶ M7 AI: agent ─▶ M8 Billing/Hardening
+```
+
+| Milestone | Theme | Tier | Rough effort |
+|-----------|-------|------|--------------|
+| M0 | Project foundation & infra | — | 2–4 days |
+| M1 | Tenancy, auth, RBAC, isolation | T1/T2 | 1–1.5 wk |
+| M2 | Core tracker domain + board | T1/T2 | 1.5–2 wk |
+| M3 | Platform plumbing (queue, Redis, observability) | T3 | 4–6 days |
+| M4 | Realtime collaboration | T2/T3 | 1.5–2 wk |
+| M5 | AI authoring + triage | T1/T2 | 4–6 days |
+| M6 | AI per-tenant RAG | T2 | 1.5–2 wk |
+| M7 | RBAC-aware AI agent | T3 | 1–1.5 wk |
+| M8 | Billing, metering, hardening, evals | T3 | 1–1.5 wk |
+
+---
+
+## M0 — Project Foundation & Infrastructure
+**Goal:** a running, observable, testable NestJS skeleton.
+
+- [ ] NestJS monorepo/app scaffold; `core/config` env schema + validation (fail-fast boot).
+- [ ] Database module (TypeORM/Prisma) + **migration setup** (no auto-sync); base repository stub.
+- [ ] `docker-compose`: app + postgres(pgvector) + redis.
+- [ ] `core/observability`: Pino logger, OTel tracing, Prometheus `/metrics`, `/health` (terminus).
+- [ ] `core/errors`: global exception filter + error envelope.
+- [ ] `api/openapi`: Swagger at `/docs`; API versioning `/v1`.
+- [ ] Jest + Supertest + **Testcontainers** wired; sample unit + e2e test green.
+- [ ] GitHub Actions CI: lint → typecheck → unit → integration → build.
+
+**Exit:** `docker-compose up` runs; health/metrics/swagger respond; CI green.
+**SRS:** NFR-OBS-*, NFR-TEST-1, FR-API-1/2/3, FR-API-4 (migrations).
+
+---
+
+## M1 — Tenancy, Identity, Auth, RBAC
+**Goal:** secure multi-tenant foundation with structural isolation.
+
+- [ ] `identity/orgs`, `identity/users`: signup creates org + Owner *(FR-TEN-1)*.
+- [ ] `core/auth`: JWT + **refresh rotation**, revocation *(FR-TEN-2)*.
+- [ ] `core/tenancy`: `TenantContext` (request-scoped) + `@CurrentTenant()` + **TenantScopedRepository** *(FR-TEN-6)*.
+- [ ] `core/rbac`: `@Roles()` + `RolesGuard`, deny-by-default *(FR-TEN-4)*.
+- [ ] `identity/members`, `identity/teams`: membership + team hierarchy *(FR-TEN-4/5)*.
+- [ ] `identity/invites`: email invite → join (expiring, single-use) *(FR-TEN-3)*.
+- [ ] **Cross-tenant isolation test** in CI (asserts no entity leaks across orgs) *(NFR-SEC-1)*.
+
+**Exit:** two orgs can't see each other's data — proven by an automated test.
+**SRS:** FR-TEN-1..6, NFR-SEC-1..3.
+
+---
+
+## M2 — Core Tracker Domain
+**Goal:** the actual product — projects, issues, board.
+
+- [ ] `tracker/projects` CRUD (belongs to team) *(FR-CORE-1)*.
+- [ ] `tracker/issues` CRUD: title, description, status, priority, assignee, labels, due date *(FR-CORE-2)*.
+- [ ] Status workflow Todo→In-Progress→In-Review→Done *(FR-CORE-3)*.
+- [ ] `tracker/board`: Kanban with **persisted drag-and-drop ordering** *(FR-CORE-4)*.
+- [ ] `tracker/comments` *(FR-CORE-5)*.
+- [ ] `tracker/activity`: per-issue audit trail *(FR-CORE-6)*.
+- [ ] `tracker/labels` + filter/search by status/assignee/label/priority/text *(FR-CORE-7)*.
+- [ ] Indexes on `org_id` + hot query paths; N+1 review *(FR-API-4)*.
+
+**Exit:** a user can run a real project on a board via the API; Swagger documents it all.
+**SRS:** FR-CORE-1..7.
+
+---
+
+## M3 — Platform Plumbing
+**Goal:** the shared infrastructure realtime + AI depend on.
+
+- [ ] `platform/jobs`: **BullMQ** queues + worker process role; retryable, idempotent processors *(FR-PLAT-1, NFR-REL-2)*.
+- [ ] Redis cache + **pub/sub adapter** prepared for the gateway *(supports FR-RT-2)*.
+- [ ] `platform/audit`: platform-wide audit log skeleton *(FR-PLAT-4)*.
+- [ ] Extend observability across queue (spans, queue-depth metric).
+
+**Exit:** a sample job runs end-to-end on the worker node; Redis pub/sub round-trips.
+**SRS:** FR-PLAT-1/4, NFR-REL-2/3.
+
+---
+
+## M4 — Realtime Collaboration
+**Goal:** live, multi-user boards.
+
+- [ ] `realtime/gateway` + `realtime/pubsub`: WS gateway with Redis fan-out; **auth/tenant-scoped channels** *(FR-RT-1/2/8)*.
+- [ ] Live board: create/move/update broadcast, no refresh *(FR-RT-1)*.
+- [ ] `realtime/presence` *(FR-RT-3)* and `realtime/typing` *(FR-RT-4)*.
+- [ ] `realtime/collab`: collaborative rich-text issue descriptions (optimistic/OT first) *(FR-RT-5)*.
+- [ ] `realtime/notifications`: @mention/assignment/status fan-out via jobs *(FR-RT-6)*.
+- [ ] Reconnection + **event resume** (sequence cursor) *(FR-RT-7)*.
+
+**Exit:** two browser sessions see each other's board changes, presence, and typing live across two app instances.
+**SRS:** FR-RT-1..8.
+
+---
+
+## M5 — AI: Authoring & Triage
+**Goal:** first AI value; establish the resilient AI core.
+
+- [ ] `ai/llm`: **LlmService** — single entry to Claude; model routing, timeout/retry/backoff, fallback, prompt caching *(FR-AI-5/6/7, FR-PLAT-5)*.
+- [ ] `ai/prompts`: **versioned prompt registry** *(FR-AI-8)*.
+- [ ] `ai/authoring`: draft issue title+description (structured output, Haiku) *(FR-AI-1)*.
+- [ ] `ai/triage`: classify + suggest labels + priority on create (advisory) *(FR-AI-2)*.
+- [ ] AI input validation; basic PII handling *(FR-AI-10)*.
+
+**Exit:** creating an issue from a one-liner works; new issues get triage suggestions; AI provider outage degrades gracefully.
+**SRS:** FR-AI-1/2/5..8/10, FR-PLAT-5.
+
+---
+
+## M6 — AI: Per-Tenant RAG ("Ask Your Workspace")
+**Goal:** grounded Q&A over the org's own data, strictly isolated.
+
+- [ ] pgvector `embedding_chunk` table (carries `org_id`) + migration *(ADR-6)*.
+- [ ] Ingestion job: chunk → embed → upsert; re-index on data change *(FR-AI-3.1/3.5)*.
+- [ ] Retrieval **filtered by `org_id` before similarity** *(FR-AI-3.2)*.
+- [ ] **Hybrid search** (semantic + keyword) + re-ranking *(FR-AI-3.3)*.
+- [ ] Grounded answers **with citations**, **streamed** over SSE *(FR-AI-3.4, FR-AI-5)*.
+- [ ] Semantic cache of repeated queries *(FR-AI-7)*.
+- [ ] **Cross-tenant retrieval test** (Tenant A never retrieves Tenant B chunks) *(NFR-SEC-1/5)*.
+
+**Exit:** ask a natural-language question, get a cited answer from only your org's data, streamed.
+**SRS:** FR-AI-3.*, FR-AI-5/7, NFR-SEC-5.
+
+---
+
+## M7 — AI: RBAC-Aware Agent
+**Goal:** an assistant that can *act*, never beyond the user's authority.
+
+- [ ] `ai/agent`: tool registry bound to the invoking user's `TenantContext` + roles *(FR-AI-4.1/4.2, ADR-8)*.
+- [ ] Tools: create issue, assign, query, summarize — each **re-checks RBAC** *(FR-AI-4.2)*.
+- [ ] Multi-step planning with **guardrails** (max steps, per-role allow-list) *(FR-AI-4.3)*.
+- [ ] **Agent action audit log** (`AgentAction`) for every tool call *(FR-AI-4.4)*.
+- [ ] Streamed agent responses *(FR-AI-5)*.
+- [ ] Test: agent cannot perform an action the user lacks permission for.
+
+**Exit:** "summarize overdue bugs and assign them" works for an Admin and is blocked appropriately for a Member.
+**SRS:** FR-AI-4.*, FR-AI-5.
+
+---
+
+## M8 — Billing, Metering, Hardening & Evals
+**Goal:** make it production-shaped and prove AI quality.
+
+- [ ] `platform/metering`: per-tenant usage (AI tokens, active users) *(FR-PLAT-2)*.
+- [ ] Per-tenant **AI budgets/limits** with clear throttling errors *(FR-PLAT-3)*.
+- [ ] `platform/billing`: **Stripe** subscriptions + usage records + webhook signature verify *(FR-PLAT-2, NFR-SEC-6)*.
+- [ ] `identity/api-keys` *(FR-TEN-7)* and `platform/webhooks` (signed, retried) *(FR-TEN-8)*.
+- [ ] `ai/evals`: **golden-set RAG eval** harness, gated in CI *(FR-AI-9, NFR-TEST-3)*.
+- [ ] Security pass: rate limits on auth + AI, prompt-injection hardening review *(NFR-SEC-4/5/6)*.
+- [ ] **README as design doc**: architecture diagram, trade-offs, "what I'd do at scale" → Tier 4.
+
+**Exit:** metered, billed, budget-enforced, eval-gated, documented. Portfolio-ready.
+**SRS:** FR-PLAT-2/3, FR-TEN-7/8, FR-AI-9, NFR-SEC-4..6, NFR-TEST-3.
+
+---
+
+## Continuous (every milestone)
+- Write **unit + integration (Testcontainers) + e2e** tests as features land — never deferred.
+- Keep **migrations** in lock-step with schema changes.
+- Update **Swagger** + the README design doc.
+- Keep CI green; add the eval gate once M6 lands.
+
+---
+
+## Risk register
+| Risk | Impact | Mitigation |
+|------|--------|-----------|
+| Tenant leakage | Critical (security) | Structural base repo + mandatory cross-tenant tests (M1, M6). |
+| Realtime scale-out bugs | High | Redis fan-out + multi-instance test in M4. |
+| AI cost/latency blow-up | Medium | Model routing, caching, budgets, async jobs (M5/M6/M8). |
+| Claude API details drift | Medium | Verify model IDs/pricing/API shapes before M5 (see note below). |
+| CRDT complexity | Medium | Start optimistic/OT; upgrade only if needed (ADR-4). |
+
+## Pre-M5 checklist (AI accuracy)
+Before starting M5, confirm against current docs: **Claude model IDs**, **pricing**, and the
+**streaming / tool-use / embedding API** shapes. The model references in these docs (Opus 4.8,
+Haiku 4.5) come from general knowledge and must be validated against the live API.
+
+---
+
+## Definition of Done (per milestone)
+1. Code merged with green CI (lint, typecheck, unit, integration, build).
+2. New endpoints documented in Swagger; DTOs validated.
+3. Tests cover happy path + tenant isolation + key failure modes.
+4. Migrations present; no auto-sync.
+5. Observability hooks (logs/traces/metrics) on new paths.
+6. README/design-doc updated for the milestone.
