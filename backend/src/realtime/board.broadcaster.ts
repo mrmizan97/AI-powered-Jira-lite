@@ -1,37 +1,66 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Server } from 'socket.io';
-import { BoardEventName, boardRoom } from './board-events';
+import { BoardEventLog } from './board-event-log';
+import {
+  BOARD_CHANNEL,
+  BoardEnvelope,
+  BoardEventName,
+  boardRoom,
+} from './board-events';
+import { RealtimeServer } from './realtime-server';
 
 /**
- * The seam between domain services and the WebSocket layer. Services depend on
- * this (a plain singleton) instead of the gateway, so they stay testable and free
- * of socket.io types; the gateway registers its Server here once it's up.
+ * The seam between domain services and the WebSocket layer (SRS: FR-RT-1). Domain
+ * code depends on this, not the gateway, so it stays testable and free of
+ * socket.io types. Durable board events are sequenced and buffered for replay
+ * (FR-RT-7); ephemeral ones (presence, typing) are fire-and-forget.
  *
- * Single-instance fan-out for now — Redis pub/sub for multi-instance scale-out is
- * an M4 concern (SRS: FR-RT-2), and slots in behind this same interface.
+ * Cross-instance fan-out is handled by the socket.io Redis adapter (FR-RT-2), so
+ * `server.to(room).emit` here reaches clients on every node.
  */
 @Injectable()
 export class BoardBroadcaster {
   private readonly logger = new Logger(BoardBroadcaster.name);
-  private server: Server | null = null;
 
-  /** Called by the gateway in afterInit. */
-  registerServer(server: Server): void {
-    this.server = server;
-  }
+  constructor(
+    private readonly realtime: RealtimeServer,
+    private readonly log: BoardEventLog,
+  ) {}
 
-  /** Push an event to everyone currently viewing the given board. */
-  emitToBoard(
+  /**
+   * Emit a durable board event: assign a sequence, buffer it for resume, then
+   * fan out. Best-effort — a realtime hiccup must never break the write that
+   * triggered it.
+   */
+  async emitToBoard(
     orgId: string,
     projectId: string,
-    event: BoardEventName,
-    payload: unknown,
-  ): void {
-    if (!this.server) {
-      // No gateway wired (e.g. a unit test) — broadcasting is best-effort.
-      this.logger.debug(`No socket server; dropping ${event}`);
-      return;
+    type: BoardEventName,
+    data: unknown,
+  ): Promise<void> {
+    try {
+      const seq = await this.log.nextSeq(orgId, projectId);
+      const envelope: BoardEnvelope = { type, data, seq, at: Date.now() };
+      await this.log.append(orgId, projectId, envelope);
+      this.realtime
+        .get()
+        ?.to(boardRoom(orgId, projectId))
+        .emit(BOARD_CHANNEL, envelope);
+    } catch (err) {
+      this.logger.debug(`Failed to emit ${type}: ${(err as Error).message}`);
     }
-    this.server.to(boardRoom(orgId, projectId)).emit(event, payload);
+  }
+
+  /** Emit an ephemeral event (presence/typing) — no sequence, not replayed. */
+  emitEphemeral(
+    orgId: string,
+    projectId: string,
+    type: BoardEventName,
+    data: unknown,
+  ): void {
+    const envelope: BoardEnvelope = { type, data, at: Date.now() };
+    this.realtime
+      .get()
+      ?.to(boardRoom(orgId, projectId))
+      .emit(BOARD_CHANNEL, envelope);
   }
 }

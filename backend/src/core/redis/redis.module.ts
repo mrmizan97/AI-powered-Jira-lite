@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from './redis.constants';
 import { RedisHealthIndicator } from './redis.health';
@@ -15,7 +15,16 @@ import { RedisService } from './redis.service';
   providers: [
     {
       provide: REDIS_CLIENT,
-      useFactory: () => new Redis(redisConnectionOptions()),
+      useFactory: () => {
+        const client = new Redis(redisConnectionOptions());
+        // ioredis emits 'error' on every connection hiccup; without a listener
+        // that becomes an unhandled error. Log it and let ioredis reconnect.
+        const logger = new Logger('Redis');
+        client.on('error', (err: Error) =>
+          logger.debug(`Redis client error: ${err.message}`),
+        );
+        return client;
+      },
     },
     RedisService,
     RedisHealthIndicator,
