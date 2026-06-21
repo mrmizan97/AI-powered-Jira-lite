@@ -1,7 +1,7 @@
 # Implementation Plan & Roadmap — Flowboard
 
-**Version:** 1.3
-**Status:** M2 complete — M3 next
+**Version:** 1.4
+**Status:** M3 complete — M4 next
 **Last updated:** 2026-06-21
 **Companions:** [SRS.md](./SRS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
 
@@ -117,13 +117,24 @@ component test.
 ## M3 — Platform Plumbing
 **Goal:** the shared infrastructure realtime + AI depend on.
 
-- [ ] `platform/jobs`: **BullMQ** queues + worker process role; retryable, idempotent processors *(FR-PLAT-1, NFR-REL-2)*.
-- [ ] Redis cache + **pub/sub adapter** prepared for the gateway *(supports FR-RT-2)*.
-- [ ] `platform/audit`: platform-wide audit log skeleton *(FR-PLAT-4)*.
-- [ ] Extend observability across queue (spans, queue-depth metric).
+- [x] `platform/jobs`: **BullMQ** root (retry + backoff defaults) + a worker process
+      role (`worker.ts`, compose `worker` service, `APP_ROLE` gating); the audit
+      processor is retryable and idempotent (stable `event_id` + unique index)
+      *(FR-PLAT-1, NFR-REL-2)*.
+- [x] `core/redis`: shared ioredis client + JSON cache service; **Redis pub/sub adapter**
+      wired into the board gateway so `server.to(room).emit()` fans out across
+      instances *(FR-RT-2, ADR-3)*.
+- [x] `platform/audit`: platform audit log (entity + migration), recorded off the queue
+      and queryable by Admins, org-scoped; wired into `issue.created` *(FR-PLAT-4)*.
+- [x] Observability: `bullmq_queue_jobs{queue,state}` queue-depth gauge at `/metrics`;
+      `/health` now covers DB **+ Redis + queue** *(NFR-REL-3)*. (Full OpenTelemetry
+      span export still deferred — needs a collector; structured job logging is in place.)
 
-**Exit:** a sample job runs end-to-end on the worker node; Redis pub/sub round-trips.
-**SRS:** FR-PLAT-1/4, NFR-REL-2/3.
+**Exit:** issue creation enqueues an audit event, the worker persists it, and an Admin
+reads it back; Redis cache round-trips — all proven by a Testcontainers e2e (real
+Postgres + Redis). The three earlier e2e suites now boot against Redis too via a shared
+test harness.
+**SRS:** FR-PLAT-1/4, NFR-REL-2/3, FR-RT-2.
 
 ---
 
