@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Inject, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -9,9 +9,12 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { InjectRepository } from '@nestjs/typeorm';
+import { createAdapter } from '@socket.io/redis-adapter';
+import Redis from 'ioredis';
 import type { Server, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { AccessTokenPayload } from '../core/auth/token.types';
+import { REDIS_CLIENT } from '../core/redis/redis.constants';
 import { Project } from '../tracker/entities/project.entity';
 import { BoardBroadcaster } from './board.broadcaster';
 import { boardRoom } from './board-events';
@@ -33,8 +36,11 @@ interface SocketPrincipal {
   namespace: '/board',
   cors: { origin: true, credentials: true },
 })
-export class BoardGateway implements OnGatewayInit, OnGatewayConnection {
+export class BoardGateway
+  implements OnGatewayInit, OnGatewayConnection, OnModuleDestroy
+{
   private readonly logger = new Logger(BoardGateway.name);
+  private pubSub: [Redis, Redis] | null = null;
 
   @WebSocketServer()
   server!: Server;
@@ -45,11 +51,33 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly broadcaster: BoardBroadcaster,
     @InjectRepository(Project)
     private readonly projects: Repository<Project>,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   afterInit(server: Server): void {
+    // Cross-instance fan-out (SRS: FR-RT-2, ADR-3): with the Redis adapter,
+    // `server.to(room).emit()` reaches clients connected to OTHER app instances,
+    // so realtime survives horizontal scaling. Falls back to single-instance
+    // fan-out if Redis can't be reached, rather than failing the gateway.
+    try {
+      const pub = this.redis.duplicate();
+      const sub = this.redis.duplicate();
+      server.adapter(createAdapter(pub, sub));
+      this.pubSub = [pub, sub];
+      this.logger.log('Board gateway using Redis adapter (multi-instance fan-out)');
+    } catch (err) {
+      this.logger.warn(
+        `Redis adapter unavailable; single-instance fan-out only: ${(err as Error).message}`,
+      );
+    }
     // Hand the live server to the broadcaster that domain services call.
     this.broadcaster.registerServer(server);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.pubSub) {
+      await Promise.all(this.pubSub.map((c) => c.quit().catch(() => undefined)));
+    }
   }
 
   async handleConnection(client: Socket): Promise<void> {
