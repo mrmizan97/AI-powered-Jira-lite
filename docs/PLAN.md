@@ -1,7 +1,7 @@
 # Implementation Plan & Roadmap — Flowboard
 
-**Version:** 1.4
-**Status:** M3 complete — M4 next
+**Version:** 1.5
+**Status:** M4 complete — M5 next
 **Last updated:** 2026-06-21
 **Companions:** [SRS.md](./SRS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
 
@@ -141,14 +141,26 @@ test harness.
 ## M4 — Realtime Collaboration
 **Goal:** live, multi-user boards.
 
-- [ ] `realtime/gateway` + `realtime/pubsub`: WS gateway with Redis fan-out; **auth/tenant-scoped channels** *(FR-RT-1/2/8)*.
-- [ ] Live board: create/move/update broadcast, no refresh *(FR-RT-1)*.
-- [ ] `realtime/presence` *(FR-RT-3)* and `realtime/typing` *(FR-RT-4)*.
-- [ ] `realtime/collab`: collaborative rich-text issue descriptions (optimistic/OT first) *(FR-RT-5)*.
-- [ ] `realtime/notifications`: @mention/assignment/status fan-out via jobs *(FR-RT-6)*.
-- [ ] Reconnection + **event resume** (sequence cursor) *(FR-RT-7)*.
+- [x] WS gateway with Redis-adapter fan-out + JWT-authed, tenant-scoped channels
+      *(FR-RT-1/2/8)* — landed in M2/M3, extended here.
+- [x] Live board: create/move/update/delete broadcast as one ordered `board`
+      envelope stream, no refresh *(FR-RT-1)*.
+- [x] Presence (Redis-backed, de-duped per user) *(FR-RT-3)* and typing relay
+      *(FR-RT-4)*.
+- [x] Collaborative descriptions via **optimistic concurrency** (version check →
+      409 on a stale base, live broadcast of the new text). OT/CRDT remains the
+      Tier-4 upgrade per ADR-4 *(FR-RT-5)*.
+- [x] Notifications for assignment / status / @mention, **delivered via a BullMQ
+      job** (persist + live push to the user's room), with a REST + bell UI
+      *(FR-RT-6)*.
+- [x] Reconnection + **event resume**: per-board sequence + a Redis replay buffer;
+      the client resubscribes with its last seq and is replayed what it missed
+      *(FR-RT-7)*.
 
-**Exit:** two browser sessions see each other's board changes, presence, and typing live across two app instances.
+**Exit:** two sessions see each other's board changes, presence, and typing live;
+proven by a real socket.io e2e (broadcast, presence, typing, resume-after-disconnect)
+plus HTTP coverage of optimistic editing and notification delivery. Frontend: presence
+avatars, typing indicator, notifications bell, and a collaborative description editor.
 **SRS:** FR-RT-1..8.
 
 ---
