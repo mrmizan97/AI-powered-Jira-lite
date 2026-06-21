@@ -16,6 +16,17 @@ export enum NodeEnv {
   Test = 'test',
 }
 
+/**
+ * What a process does. `all` (the default) both serves HTTP and runs the queue
+ * processors — handy for dev and small deploys. Split into `api` + `worker` to
+ * scale them independently (see worker.ts and the compose worker service).
+ */
+export enum AppRole {
+  All = 'all',
+  Api = 'api',
+  Worker = 'worker',
+}
+
 const toBool = ({ value }: { value: unknown }) =>
   value === 'true' || value === true;
 
@@ -85,6 +96,27 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   JWT_REFRESH_TTL = '7d';
+
+  // --- Redis / queue (M3) ---
+  @IsString()
+  @IsOptional()
+  REDIS_HOST = 'localhost';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  REDIS_PORT = 6379;
+
+  /** Optional Redis auth (empty for a local, password-less Redis). */
+  @IsString()
+  @IsOptional()
+  REDIS_PASSWORD = '';
+
+  /** Whether this process serves HTTP, runs the queue, or both. */
+  @IsEnum(AppRole)
+  @IsOptional()
+  APP_ROLE: AppRole = AppRole.All;
 }
 
 export function validateEnv(config: Record<string, unknown>) {
