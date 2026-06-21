@@ -1,32 +1,55 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
+  authApi,
+  CurrentUser,
   Issue,
   IssuePriority,
   IssueStatus,
+  Notification,
   Project,
   issuesApi,
+  notificationsApi,
   projectsApi,
   tokenStore,
 } from '@/lib/api';
-import { connectBoard } from '@/lib/realtime';
+import {
+  BoardConnection,
+  connectBoard,
+  LiveNotification,
+  TypingSignal,
+  Viewer,
+} from '@/lib/realtime';
 import { Board } from './Board';
+import { IssueDrawer } from './IssueDrawer';
+import { NotificationsBell } from './NotificationsBell';
+import { PresenceBar } from './PresenceBar';
 
 export default function BoardPage() {
+  const [user, setUser] = useState<CurrentUser | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState<string>('');
+  const [projectId, setProjectId] = useState('');
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [viewers, setViewers] = useState<Viewer[]>([]);
+  const [typing, setTyping] = useState<TypingSignal[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [commentSignal, setCommentSignal] = useState(0);
   const [live, setLive] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const conn = useRef<BoardConnection | null>(null);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selectedId;
 
-  // Load the org's projects once we have a session.
+  // Load session + projects once.
   useEffect(() => {
     if (!tokenStore.access) {
       setError('Sign in on the dashboard first.');
       return;
     }
+    authApi.me().then(setUser).catch(() => setError('Sign in on the dashboard first.'));
     projectsApi
       .list()
       .then((p) => {
@@ -34,12 +57,19 @@ export default function BoardPage() {
         if (p.length) setProjectId((cur) => cur || p[0].id);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Failed to load projects'));
+    notificationsApi.list().then(setNotifications).catch(() => undefined);
   }, []);
 
-  // Whenever the selected project changes: (re)load its issues and open a live
-  // connection so other people's changes show up without a refresh (FR-RT-1).
+  const upsert = (issue: Issue) =>
+    setIssues((cur) =>
+      cur.some((i) => i.id === issue.id)
+        ? cur.map((i) => (i.id === issue.id ? issue : i))
+        : [...cur, issue],
+    );
+
+  // (Re)connect whenever the project or user changes.
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || !user) return;
     let active = true;
 
     issuesApi
@@ -47,32 +77,61 @@ export default function BoardPage() {
       .then((list) => active && setIssues(list))
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Failed to load issues'));
 
-    const socket = connectBoard(projectId, {
-      onIssueCreated: (issue) =>
-        setIssues((cur) => (cur.some((i) => i.id === issue.id) ? cur : [...cur, issue])),
-      onIssueUpdated: (issue) =>
-        setIssues((cur) => cur.map((i) => (i.id === issue.id ? issue : i))),
-      onIssueMoved: (move) =>
+    const c = connectBoard(projectId, user.name, {
+      onIssueCreated: (i) => upsert(i),
+      onIssueUpdated: (i) => upsert(i),
+      onIssueMoved: (m) =>
         setIssues((cur) =>
           cur.map((i) =>
-            i.id === move.id ? { ...i, status: move.status, position: move.position } : i,
+            i.id === m.id ? { ...i, status: m.status, position: m.position } : i,
           ),
         ),
-      onIssueDeleted: (ref) => setIssues((cur) => cur.filter((i) => i.id !== ref.id)),
+      onIssueDeleted: (r) => setIssues((cur) => cur.filter((i) => i.id !== r.id)),
+      onCommentCreated: (c) => {
+        // Nudge the open drawer to refetch when a comment lands on its issue.
+        if (c.issueId === selectedRef.current) setCommentSignal((n) => n + 1);
+      },
+      onDescriptionUpdated: (d) =>
+        setIssues((cur) =>
+          cur.map((i) =>
+            i.id === d.issueId
+              ? { ...i, description: d.body, descriptionVersion: d.version }
+              : i,
+          ),
+        ),
+      onPresence: (v) => setViewers(v),
+      onTyping: (t) => handleTyping(t),
+      onNotification: (n) => setNotifications((cur) => [toNotification(n), ...cur]),
+      onLive: (connected) => setLive(connected),
     });
-    socket.on('connect', () => active && setLive(true));
-    socket.on('disconnect', () => active && setLive(false));
+    conn.current = c;
 
     return () => {
       active = false;
+      c.disconnect();
+      conn.current = null;
+      setViewers([]);
       setLive(false);
-      socket.disconnect();
     };
-  }, [projectId]);
+  }, [projectId, user]);
+
+  // Typing signals self-expire after a short quiet period.
+  const typingTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const handleTyping = useCallback((t: TypingSignal) => {
+    setTyping((cur) => {
+      const without = cur.filter((x) => x.userId !== t.userId);
+      return t.isTyping ? [...without, t] : without;
+    });
+    if (t.isTyping) {
+      clearTimeout(typingTimers.current[t.userId]);
+      typingTimers.current[t.userId] = setTimeout(() => {
+        setTyping((cur) => cur.filter((x) => x.userId !== t.userId));
+      }, 3000);
+    }
+  }, []);
 
   const move = useCallback(
     (issueId: string, status: IssueStatus, position: number) => {
-      // Optimistic: reflect the drop immediately, then persist.
       setIssues((cur) =>
         cur.map((i) => (i.id === issueId ? { ...i, status, position } : i)),
       );
@@ -83,10 +142,20 @@ export default function BoardPage() {
     [],
   );
 
+  const selected = issues.find((i) => i.id === selectedId) ?? null;
+
   return (
     <main>
-      <h1>Board</h1>
-      <p className="subtitle">Core tracker (M2)</p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div>
+          <h1>Board</h1>
+          <p className="subtitle">Realtime collaboration (M4)</p>
+        </div>
+        <NotificationsBell
+          notifications={notifications}
+          onChange={setNotifications}
+        />
+      </div>
 
       {error && (
         <div className="card" style={{ borderColor: 'var(--bad)' }}>
@@ -109,20 +178,45 @@ export default function BoardPage() {
         <span className="status">
           <span className={`dot ${live ? 'ok' : ''}`} /> {live ? 'Live' : 'Offline'}
         </span>
+        <PresenceBar viewers={viewers} />
       </div>
 
-      {projectId && <NewIssue projectId={projectId} onError={setError} />}
+      {projectId && user && <NewIssue projectId={projectId} onError={setError} />}
 
       {projectId ? (
-        <Board issues={issues} onMove={move} />
+        <Board issues={issues} onMove={move} onCardClick={(i) => setSelectedId(i.id)} />
       ) : (
         <p className="board-empty">Create a project on the dashboard to get started.</p>
+      )}
+
+      {selected && (
+        <IssueDrawer
+          issue={selected}
+          commentSignal={commentSignal}
+          typingNames={typing
+            .filter((t) => t.issueId === selected.id)
+            .map((t) => t.name)}
+          onTyping={(isTyping) => conn.current?.sendTyping(selected.id, isTyping)}
+          onIssueChange={upsert}
+          onClose={() => setSelectedId(null)}
+          onError={setError}
+        />
       )}
     </main>
   );
 }
 
-/** Inline "quick add" — the realtime event puts the new card on the board. */
+function toNotification(n: LiveNotification): Notification {
+  return {
+    id: n.id,
+    type: n.type,
+    issueId: n.issueId,
+    message: n.message,
+    readAt: n.readAt,
+    createdAt: n.createdAt,
+  };
+}
+
 function NewIssue({
   projectId,
   onError,

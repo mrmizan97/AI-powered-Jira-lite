@@ -323,6 +323,7 @@ export interface Issue {
   projectId: string;
   title: string;
   description: string | null;
+  descriptionVersion: number;
   status: IssueStatus;
   priority: IssuePriority;
   assigneeId: string | null;
@@ -411,10 +412,40 @@ export const issuesApi = {
       body: { status, position },
       auth: true,
     }),
+  editDescription: (id: string, body: string, baseVersion: number) =>
+    request<Issue>(`/issues/${id}/description`, {
+      method: 'PATCH',
+      body: { body, baseVersion },
+      auth: true,
+    }),
   remove: (id: string) =>
     request<void>(`/issues/${id}`, { method: 'DELETE', auth: true }),
   activity: (id: string) =>
     request<Activity[]>(`/issues/${id}/activity`, { auth: true }),
+};
+
+// --- M4: Notifications ---
+
+export interface Notification {
+  id: string;
+  type: 'assigned' | 'status' | 'mention';
+  issueId: string | null;
+  message: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export const notificationsApi = {
+  list: () => request<Notification[]>('/notifications', { auth: true }),
+  unreadCount: () =>
+    request<{ count: number }>('/notifications/unread-count', { auth: true }),
+  markRead: (id: string) =>
+    request<Notification>(`/notifications/${id}/read`, {
+      method: 'PATCH',
+      auth: true,
+    }),
+  markAllRead: () =>
+    request<void>('/notifications/read-all', { method: 'POST', auth: true }),
 };
 
 export const commentsApi = {
