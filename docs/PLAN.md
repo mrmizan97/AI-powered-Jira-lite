@@ -1,8 +1,8 @@
 # Implementation Plan & Roadmap — Flowboard
 
-**Version:** 1.2
-**Status:** M1 complete — M2 next
-**Last updated:** 2026-06-18
+**Version:** 1.3
+**Status:** M2 complete — M3 next
+**Last updated:** 2026-06-21
 **Companions:** [SRS.md](./SRS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 This plan turns the SRS into a sequenced, milestone-by-milestone build. Each milestone is a
@@ -94,17 +94,23 @@ DB status; `/docs`, `/health`, `/metrics` respond; CI green.
 ## M2 — Core Tracker Domain
 **Goal:** the actual product — projects, issues, board.
 
-- [ ] `tracker/projects` CRUD (belongs to team) *(FR-CORE-1)*.
-- [ ] `tracker/issues` CRUD: title, description, status, priority, assignee, labels, due date *(FR-CORE-2)*.
-- [ ] Status workflow Todo→In-Progress→In-Review→Done *(FR-CORE-3)*.
-- [ ] `tracker/board`: Kanban with **persisted drag-and-drop ordering** *(FR-CORE-4)*.
-- [ ] `tracker/comments` *(FR-CORE-5)*.
-- [ ] `tracker/activity`: per-issue audit trail *(FR-CORE-6)*.
-- [ ] `tracker/labels` + filter/search by status/assignee/label/priority/text *(FR-CORE-7)*.
-- [ ] Indexes on `org_id` + hot query paths; N+1 review *(FR-API-4)*.
+- [x] `tracker/projects` CRUD (belongs to team) *(FR-CORE-1)*.
+- [x] `tracker/issues` CRUD: title, description, status, priority, assignee, labels, due date *(FR-CORE-2)*.
+- [x] Status workflow Todo→In-Progress→In-Review→Done *(FR-CORE-3)*.
+- [x] `tracker/board`: Kanban with **persisted drag-and-drop ordering** (sparse-float `position`) *(FR-CORE-4)*.
+- [x] `tracker/comments` *(FR-CORE-5)*.
+- [x] `tracker/activity`: per-issue audit trail (field, old→new, actor) *(FR-CORE-6)*.
+- [x] `tracker/labels` + filter/search by status/assignee/label/priority/text *(FR-CORE-7)*.
+- [x] Indexes on `org_id` + hot query paths (composite board index); N+1 avoided via join-loaded labels *(FR-API-4)*.
+- [x] **Brought forward from M4:** a board WebSocket gateway broadcasting issue/comment
+      create/update/move/delete to tenant-scoped rooms, JWT-authed at the handshake
+      *(FR-RT-1/8)*. Redis fan-out for multi-instance scale (FR-RT-2) stays in M4.
 
 **Exit:** a user can run a real project on a board via the API; Swagger documents it all.
-**SRS:** FR-CORE-1..7.
+Frontend Kanban board with native drag-and-drop + live updates. Verified by unit tests
+(issue service, board math), a Testcontainers e2e (workflow + isolation), and a React
+component test.
+**SRS:** FR-CORE-1..7, FR-RT-1/8.
 
 ---
 
