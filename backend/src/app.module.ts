@@ -15,6 +15,7 @@ import { TeamsModule } from './identity/teams/teams.module';
 import { MetricsModule } from './observability/metrics.module';
 import { AuditModule } from './platform/audit/audit.module';
 import { JobsModule } from './platform/jobs/jobs.module';
+import { NotificationsModule } from './realtime/notifications/notifications.module';
 import { CommentsModule } from './tracker/comments/comments.module';
 import { IssuesModule } from './tracker/issues/issues.module';
 import { LabelsModule } from './tracker/labels/labels.module';
@@ -41,6 +42,8 @@ import { ProjectsModule } from './tracker/projects/projects.module';
     IssuesModule,
     CommentsModule,
     LabelsModule,
+    // Realtime collaboration (M4)
+    NotificationsModule,
     // Platform
     HealthModule,
     MetricsModule,

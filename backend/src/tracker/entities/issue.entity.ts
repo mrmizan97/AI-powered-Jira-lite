@@ -51,6 +51,13 @@ export class Issue {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
+  /**
+   * Bumped on every description edit. Editors send the version they based their
+   * change on; a mismatch means someone else saved first (SRS: FR-RT-5).
+   */
+  @Column({ name: 'description_version', type: 'int', default: 0 })
+  descriptionVersion!: number;
+
   @Column({ type: 'enum', enum: IssueStatus, default: IssueStatus.Todo })
   status!: IssueStatus;
 

@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectTenantRepo } from '../../core/tenancy/tenant-repository.provider';
 import { TenantScopedRepository } from '../../core/tenancy/tenant-scoped.repository';
 import { Membership } from '../../identity/entities/membership.entity';
 import { AuditService } from '../../platform/audit/audit.service';
+import { NotificationsService } from '../../realtime/notifications/notifications.service';
 import { BoardBroadcaster } from '../../realtime/board.broadcaster';
 import { BoardEvent } from '../../realtime/board-events';
 import { IssueStatus } from '../issue-status.enum';
@@ -48,6 +49,7 @@ export class IssuesService {
     private readonly activities: TenantScopedRepository<Activity>,
     private readonly board: BoardBroadcaster,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(actorId: string, dto: CreateIssueDto): Promise<Issue> {
@@ -82,7 +84,7 @@ export class IssuesService {
     ]);
 
     const full = await this.getWithLabels(issue.id);
-    this.board.emitToBoard(
+    await this.board.emitToBoard(
       this.issues.orgId,
       issue.projectId,
       BoardEvent.IssueCreated,
@@ -172,9 +174,13 @@ export class IssuesService {
         issue.dueDate = next;
       }
     }
+    let assignedToUserId: string | null = null;
     if (dto.assigneeId !== undefined && dto.assigneeId !== issue.assigneeId) {
       if (dto.assigneeId) {
-        await this.memberships.findOneOrFail({ where: { id: dto.assigneeId } });
+        const membership = await this.memberships.findOneOrFail({
+          where: { id: dto.assigneeId },
+        });
+        assignedToUserId = membership.userId;
       }
       changes.push(this.change('assignee', issue.assigneeId, dto.assigneeId));
       issue.assigneeId = dto.assigneeId;
@@ -186,9 +192,10 @@ export class IssuesService {
 
     await this.issues.save(issue);
     await this.record(id, actorId, changes);
+    await this.notifyOnChange(id, actorId, issue, changes, assignedToUserId);
 
     const full = await this.getWithLabels(id);
-    this.board.emitToBoard(
+    await this.board.emitToBoard(
       this.issues.orgId,
       issue.projectId,
       BoardEvent.IssueUpdated,
@@ -211,7 +218,7 @@ export class IssuesService {
     await this.issues.save(issue);
 
     const full = await this.getWithLabels(id);
-    this.board.emitToBoard(
+    await this.board.emitToBoard(
       this.issues.orgId,
       issue.projectId,
       BoardEvent.IssueMoved,
@@ -220,10 +227,53 @@ export class IssuesService {
     return full;
   }
 
+  /**
+   * Collaborative description edit with optimistic concurrency (SRS: FR-RT-5,
+   * ADR-4). Rejects a stale base version so concurrent editors rebase rather than
+   * clobber; on success bumps the version and broadcasts the new text live.
+   */
+  async editDescription(
+    id: string,
+    actorId: string,
+    body: string | null,
+    baseVersion: number,
+  ): Promise<Issue> {
+    const issue = await this.issues.findOneOrFail({ where: { id } });
+    if (baseVersion !== issue.descriptionVersion) {
+      throw new ConflictException({
+        message: 'Description changed since you started editing',
+        currentVersion: issue.descriptionVersion,
+        currentBody: issue.description,
+      });
+    }
+    if (body !== issue.description) {
+      await this.record(id, actorId, [
+        this.change('description', issue.description, body),
+      ]);
+    }
+    issue.description = body;
+    issue.descriptionVersion += 1;
+    await this.issues.save(issue);
+
+    const full = await this.getWithLabels(id);
+    await this.board.emitToBoard(
+      this.issues.orgId,
+      issue.projectId,
+      BoardEvent.DescriptionUpdated,
+      {
+        issueId: id,
+        body: full.description,
+        version: full.descriptionVersion,
+        actorId,
+      },
+    );
+    return full;
+  }
+
   async remove(id: string, _actorId: string): Promise<void> {
     const issue = await this.issues.findOneOrFail({ where: { id } });
     await this.issues.deleteById(id);
-    this.board.emitToBoard(
+    await this.board.emitToBoard(
       this.issues.orgId,
       issue.projectId,
       BoardEvent.IssueDeleted,
@@ -321,6 +371,46 @@ export class IssuesService {
     newValue: string | null,
   ): FieldChange {
     return { field, oldValue, newValue };
+  }
+
+  /** Notify the new assignee, and the assignee on a status change (FR-RT-6). */
+  private async notifyOnChange(
+    id: string,
+    actorId: string,
+    issue: Issue,
+    changes: FieldChange[],
+    assignedToUserId: string | null,
+  ): Promise<void> {
+    const orgId = this.issues.orgId;
+    if (assignedToUserId) {
+      await this.notifications.notify({
+        orgId,
+        recipientId: assignedToUserId,
+        actorId,
+        type: 'assigned',
+        issueId: id,
+        message: `assigned you to "${issue.title}"`,
+      });
+    }
+    if (changes.some((c) => c.field === 'status') && issue.assigneeId) {
+      const userId =
+        assignedToUserId ?? (await this.resolveUserId(issue.assigneeId));
+      if (userId) {
+        await this.notifications.notify({
+          orgId,
+          recipientId: userId,
+          actorId,
+          type: 'status',
+          issueId: id,
+          message: `moved "${issue.title}" to ${issue.status}`,
+        });
+      }
+    }
+  }
+
+  private async resolveUserId(membershipId: string): Promise<string | null> {
+    const m = await this.memberships.findOne({ where: { id: membershipId } });
+    return m?.userId ?? null;
   }
 
   private iso(value: Date | null): string | null {

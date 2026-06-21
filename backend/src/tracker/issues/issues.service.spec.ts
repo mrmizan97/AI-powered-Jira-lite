@@ -29,6 +29,7 @@ describe('IssuesService', () => {
   let activities: ReturnType<typeof makeRepo>;
   let board: { emitToBoard: jest.Mock };
   let audit: { record: jest.Mock };
+  let notifications: { notify: jest.Mock };
   let service: IssuesService;
 
   beforeEach(() => {
@@ -38,8 +39,9 @@ describe('IssuesService', () => {
     labels = makeRepo();
     issueLabels = makeRepo();
     activities = makeRepo();
-    board = { emitToBoard: jest.fn() };
+    board = { emitToBoard: jest.fn().mockResolvedValue(undefined) };
     audit = { record: jest.fn().mockResolvedValue(undefined) };
+    notifications = { notify: jest.fn().mockResolvedValue(undefined) };
 
     service = new IssuesService(
       issues as never,
@@ -50,6 +52,7 @@ describe('IssuesService', () => {
       activities as never,
       board as unknown as BoardBroadcaster,
       audit as never,
+      notifications as never,
     );
   });
 
@@ -148,6 +151,52 @@ describe('IssuesService', () => {
         'p1',
         BoardEvent.IssueUpdated,
         expect.anything(),
+      );
+    });
+  });
+
+  describe('editDescription', () => {
+    it('rejects a stale base version (optimistic concurrency)', async () => {
+      issues.findOneOrFail.mockResolvedValue({
+        id: 'i1',
+        projectId: 'p1',
+        description: 'current',
+        descriptionVersion: 4,
+      });
+      // Client based its edit on version 3, but we're already at 4.
+      await expect(
+        service.editDescription('i1', 'u1', 'new text', 3),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(issues.save).not.toHaveBeenCalled();
+    });
+
+    it('saves, bumps the version and broadcasts on a fresh base version', async () => {
+      issues.findOneOrFail
+        .mockResolvedValueOnce({
+          id: 'i1',
+          projectId: 'p1',
+          description: 'old',
+          descriptionVersion: 4,
+        })
+        .mockResolvedValueOnce({
+          id: 'i1',
+          projectId: 'p1',
+          description: 'new text',
+          descriptionVersion: 5,
+        });
+      issues.save.mockResolvedValue({});
+      activities.save.mockResolvedValue({});
+
+      await service.editDescription('i1', 'u1', 'new text', 4);
+
+      expect(issues.save).toHaveBeenCalledWith(
+        expect.objectContaining({ description: 'new text', descriptionVersion: 5 }),
+      );
+      expect(board.emitToBoard).toHaveBeenCalledWith(
+        'org-1',
+        'p1',
+        BoardEvent.DescriptionUpdated,
+        expect.objectContaining({ issueId: 'i1', version: 5 }),
       );
     });
   });

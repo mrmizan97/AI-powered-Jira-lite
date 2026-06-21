@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { tenantRepositoryProvider } from '../../core/tenancy/tenant-repository.provider';
 import { Membership } from '../../identity/entities/membership.entity';
 import { AuditModule } from '../../platform/audit/audit.module';
+import { NotificationsModule } from '../../realtime/notifications/notifications.module';
 import { RealtimeModule } from '../../realtime/realtime.module';
 import { Activity } from '../entities/activity.entity';
 import { Issue } from '../entities/issue.entity';
@@ -24,6 +25,7 @@ import { IssuesService } from './issues.service';
     ]),
     RealtimeModule,
     AuditModule,
+    NotificationsModule,
   ],
   controllers: [IssuesController],
   providers: [

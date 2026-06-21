@@ -21,6 +21,7 @@ import { CurrentTenant } from '../../core/tenancy/current-tenant.decorator';
 import { TenantPrincipal } from '../../core/tenancy/tenant-principal';
 import { ApplyLabelDto } from '../labels/dto/apply-label.dto';
 import { CreateIssueDto } from './dto/create-issue.dto';
+import { EditDescriptionDto } from './dto/edit-description.dto';
 import { MoveIssueDto } from './dto/move-issue.dto';
 import { QueryIssuesDto } from './dto/query-issues.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
@@ -74,6 +75,18 @@ export class IssuesController {
     @Body() dto: MoveIssueDto,
   ) {
     return this.issues.move(id, me.userId, dto);
+  }
+
+  @Patch(':id/description')
+  @ApiOperation({
+    summary: 'Edit the description (optimistic concurrency; 409 on a stale version)',
+  })
+  editDescription(
+    @CurrentTenant() me: TenantPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EditDescriptionDto,
+  ) {
+    return this.issues.editDescription(id, me.userId, dto.body ?? null, dto.baseVersion);
   }
 
   @Delete(':id')
