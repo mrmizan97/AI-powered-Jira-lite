@@ -111,4 +111,41 @@ describe('Platform plumbing (e2e)', () => {
     expect(await redis.get('e2e:greeting')).toEqual({ hello: 'world' });
     expect(await redis.ping()).toBe(true);
   });
+
+  it('delivers an assignment notification to the assignee (FR-RT-6)', async () => {
+    const members = await request(app.getHttpServer())
+      .get('/v1/members')
+      .set(auth(aOwner))
+      .expect(200);
+    const miaMembershipId = members.body.find(
+      (m: { user: { email: string } }) => m.user.email === 'mia@a.com',
+    ).id;
+
+    await request(app.getHttpServer())
+      .patch(`/v1/issues/${issueId}`)
+      .set(auth(aOwner))
+      .send({ assigneeId: miaMembershipId })
+      .expect(200);
+
+    // Delivery is async via the worker — poll the assignee's notifications.
+    let assigned: { type: string; issueId: string } | undefined;
+    for (let i = 0; i < 40 && !assigned; i++) {
+      const res = await request(app.getHttpServer())
+        .get('/v1/notifications')
+        .set(auth(aMember))
+        .expect(200);
+      assigned = res.body.find((n: { type: string }) => n.type === 'assigned');
+      if (!assigned) await new Promise((r) => setTimeout(r, 250));
+    }
+    expect(assigned).toBeDefined();
+    expect(assigned!.issueId).toBe(issueId);
+  });
+
+  it('keeps notifications private — Org B sees none', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/notifications')
+      .set(auth(bOwner))
+      .expect(200);
+    expect(res.body).toHaveLength(0);
+  });
 });

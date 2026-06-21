@@ -16,6 +16,7 @@ import { TeamMember } from '../../src/identity/entities/team-member.entity';
 import { Team } from '../../src/identity/entities/team.entity';
 import { User } from '../../src/identity/entities/user.entity';
 import { AuditLog } from '../../src/platform/audit/entities/audit-log.entity';
+import { Notification } from '../../src/realtime/notifications/entities/notification.entity';
 import { Activity } from '../../src/tracker/entities/activity.entity';
 import { Comment } from '../../src/tracker/entities/comment.entity';
 import { Issue } from '../../src/tracker/entities/issue.entity';
@@ -25,6 +26,8 @@ import { Project } from '../../src/tracker/entities/project.entity';
 import { InitIdentity1718800000000 } from '../../src/core/database/migrations/1718800000000-InitIdentity';
 import { InitTracker1718900000000 } from '../../src/core/database/migrations/1718900000000-InitTracker';
 import { InitAudit1719000000000 } from '../../src/core/database/migrations/1719000000000-InitAudit';
+import { AddDescriptionVersion1719100000000 } from '../../src/core/database/migrations/1719100000000-AddDescriptionVersion';
+import { InitNotifications1719200000000 } from '../../src/core/database/migrations/1719200000000-InitNotifications';
 
 /** Every entity and migration, so the test schema always matches production. */
 const ENTITIES = [
@@ -42,11 +45,14 @@ const ENTITIES = [
   Comment,
   Activity,
   AuditLog,
+  Notification,
 ];
 const MIGRATIONS = [
   InitIdentity1718800000000,
   InitTracker1718900000000,
   InitAudit1719000000000,
+  AddDescriptionVersion1719100000000,
+  InitNotifications1719200000000,
 ];
 
 export interface TestApp {
@@ -84,6 +90,9 @@ export async function startTestApp(): Promise<TestApp> {
   process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
   process.env.JWT_ACCESS_TTL = '15m';
   process.env.JWT_REFRESH_TTL = '7d';
+  // Single-process tests don't need cross-instance fan-out; skipping the Redis
+  // adapter avoids extra connections that reject on shutdown.
+  process.env.WS_DISABLE_REDIS_ADAPTER = '1';
 
   const migrationDs = new DataSource({
     ...buildDataSourceOptions(process.env),
@@ -113,6 +122,9 @@ export async function startTestApp(): Promise<TestApp> {
   return {
     app,
     stop: async () => {
+      // Graceful close: app.close() awaits the BullMQ workers' shutdown so their
+      // blocking Redis connections close cleanly (no forceExit truncating them
+      // into "Connection is closed" rejections).
       await app.close();
       await redis.stop();
       await pg.stop();
