@@ -1,38 +1,16 @@
-import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import {
-  PostgreSqlContainer,
-  StartedPostgreSqlContainer,
-} from '@testcontainers/postgresql';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module';
-import { buildDataSourceOptions } from '../src/core/database/data-source.options';
-import { RefreshToken } from '../src/core/auth/entities/refresh-token.entity';
-import { Invite } from '../src/identity/entities/invite.entity';
-import { Membership } from '../src/identity/entities/membership.entity';
-import { Organization } from '../src/identity/entities/organization.entity';
-import { TeamMember } from '../src/identity/entities/team-member.entity';
-import { Team } from '../src/identity/entities/team.entity';
-import { User } from '../src/identity/entities/user.entity';
-import { Activity } from '../src/tracker/entities/activity.entity';
-import { Comment } from '../src/tracker/entities/comment.entity';
-import { Issue } from '../src/tracker/entities/issue.entity';
-import { IssueLabel } from '../src/tracker/entities/issue-label.entity';
-import { Label } from '../src/tracker/entities/label.entity';
-import { Project } from '../src/tracker/entities/project.entity';
-import { InitIdentity1718800000000 } from '../src/core/database/migrations/1718800000000-InitIdentity';
-import { InitTracker1718900000000 } from '../src/core/database/migrations/1718900000000-InitTracker';
+import { startTestApp } from './support/e2e';
 
 /**
  * M2 acceptance: the core tracker — projects, issues, the board, comments, labels,
  * the activity trail — AND that none of it leaks across orgs (SRS: FR-CORE-1..7,
- * NFR-SEC-1). Runs against a real Postgres via Testcontainers with the real
+ * NFR-SEC-1). Runs against real Postgres + Redis via Testcontainers with the real
  * migrations.
  */
 describe('Tracker (e2e)', () => {
   let app: INestApplication;
-  let pg: StartedPostgreSqlContainer;
+  let stop: () => Promise<void>;
 
   // Org A owner + a plain member; Org B owner.
   let aAccess: string;
@@ -48,59 +26,7 @@ describe('Tracker (e2e)', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   beforeAll(async () => {
-    pg = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('flowboard')
-      .withUsername('flowboard')
-      .withPassword('flowboard')
-      .start();
-
-    process.env.DB_HOST = pg.getHost();
-    process.env.DB_PORT = String(pg.getMappedPort(5432));
-    process.env.DB_USERNAME = pg.getUsername();
-    process.env.DB_PASSWORD = pg.getPassword();
-    process.env.DB_NAME = pg.getDatabase();
-    process.env.JWT_ACCESS_SECRET = 'test-access-secret';
-    process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
-    process.env.JWT_ACCESS_TTL = '15m';
-    process.env.JWT_REFRESH_TTL = '7d';
-
-    const migrationDs = new DataSource({
-      ...buildDataSourceOptions(process.env),
-      entities: [
-        Organization,
-        User,
-        Membership,
-        Team,
-        TeamMember,
-        Invite,
-        RefreshToken,
-        Project,
-        Issue,
-        Label,
-        IssueLabel,
-        Comment,
-        Activity,
-      ],
-      migrations: [InitIdentity1718800000000, InitTracker1718900000000],
-    });
-    await migrationDs.initialize();
-    await migrationDs.runMigrations();
-    await migrationDs.destroy();
-
-    const moduleRef: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
-    await app.init();
+    ({ app, stop } = await startTestApp());
 
     // --- Sign up two orgs; invite + accept a member into Org A. ---
     const a = await request(app.getHttpServer())
@@ -136,8 +62,7 @@ describe('Tracker (e2e)', () => {
   }, 180000);
 
   afterAll(async () => {
-    await app?.close();
-    await pg?.stop();
+    await stop?.();
   });
 
   it('Owner creates a project; key is echoed back', async () => {

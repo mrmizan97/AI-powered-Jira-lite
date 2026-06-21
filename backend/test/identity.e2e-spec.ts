@@ -1,31 +1,15 @@
-import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import {
-  PostgreSqlContainer,
-  StartedPostgreSqlContainer,
-} from '@testcontainers/postgresql';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module';
-import { buildDataSourceOptions } from '../src/core/database/data-source.options';
-import { RefreshToken } from '../src/core/auth/entities/refresh-token.entity';
-import { Invite } from '../src/identity/entities/invite.entity';
-import { Membership } from '../src/identity/entities/membership.entity';
-import { Organization } from '../src/identity/entities/organization.entity';
-import { TeamMember } from '../src/identity/entities/team-member.entity';
-import { Team } from '../src/identity/entities/team.entity';
-import { User } from '../src/identity/entities/user.entity';
-import { InitIdentity1718800000000 } from '../src/core/database/migrations/1718800000000-InitIdentity';
+import { startTestApp } from './support/e2e';
 
 /**
  * M1 acceptance: tenancy, auth, RBAC, and — most importantly — that two orgs
  * cannot see or touch each other's data (SRS: NFR-SEC-1, FR-TEN-2/4/6).
- * Runs against a real Postgres via Testcontainers, with the real migration.
+ * Runs against real Postgres + Redis via Testcontainers, with the real migrations.
  */
 describe('Identity & isolation (e2e)', () => {
   let app: INestApplication;
-  let pg: StartedPostgreSqlContainer;
-  let migrationDs: DataSource;
+  let stop: () => Promise<void>;
 
   // Org A (owner) + Org B (owner) sessions, filled during setup.
   let aAccess: string;
@@ -36,59 +20,11 @@ describe('Identity & isolation (e2e)', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   beforeAll(async () => {
-    pg = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('flowboard')
-      .withUsername('flowboard')
-      .withPassword('flowboard')
-      .start();
-
-    process.env.DB_HOST = pg.getHost();
-    process.env.DB_PORT = String(pg.getMappedPort(5432));
-    process.env.DB_USERNAME = pg.getUsername();
-    process.env.DB_PASSWORD = pg.getPassword();
-    process.env.DB_NAME = pg.getDatabase();
-    process.env.JWT_ACCESS_SECRET = 'test-access-secret';
-    process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
-    process.env.JWT_ACCESS_TTL = '15m';
-    process.env.JWT_REFRESH_TTL = '7d';
-
-    // Build the schema via the real migration.
-    migrationDs = new DataSource({
-      ...buildDataSourceOptions(process.env),
-      entities: [
-        Organization,
-        User,
-        Membership,
-        Team,
-        TeamMember,
-        Invite,
-        RefreshToken,
-      ],
-      migrations: [InitIdentity1718800000000],
-    });
-    await migrationDs.initialize();
-    await migrationDs.runMigrations();
-    await migrationDs.destroy();
-
-    const moduleRef: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
-    await app.init();
+    ({ app, stop } = await startTestApp());
   }, 180000);
 
   afterAll(async () => {
-    await app?.close();
-    await pg?.stop();
+    await stop?.();
   });
 
   it('signs up two orgs, each owner gets a token pair', async () => {
