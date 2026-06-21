@@ -28,6 +28,7 @@ describe('IssuesService', () => {
   let issueLabels: ReturnType<typeof makeRepo>;
   let activities: ReturnType<typeof makeRepo>;
   let board: { emitToBoard: jest.Mock };
+  let audit: { record: jest.Mock };
   let service: IssuesService;
 
   beforeEach(() => {
@@ -38,6 +39,7 @@ describe('IssuesService', () => {
     issueLabels = makeRepo();
     activities = makeRepo();
     board = { emitToBoard: jest.fn() };
+    audit = { record: jest.fn().mockResolvedValue(undefined) };
 
     service = new IssuesService(
       issues as never,
@@ -47,6 +49,7 @@ describe('IssuesService', () => {
       issueLabels as never,
       activities as never,
       board as unknown as BoardBroadcaster,
+      audit as never,
     );
   });
 
@@ -88,6 +91,14 @@ describe('IssuesService', () => {
         'p1',
         BoardEvent.IssueCreated,
         expect.objectContaining({ id: 'i1' }),
+      );
+      // Records a platform audit event with a stable, idempotent eventId.
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'issue.created',
+          eventId: 'issue.created:i1',
+          targetId: 'i1',
+        }),
       );
     });
   });

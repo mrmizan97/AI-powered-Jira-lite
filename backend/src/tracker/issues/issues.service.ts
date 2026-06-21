@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectTenantRepo } from '../../core/tenancy/tenant-repository.provider';
 import { TenantScopedRepository } from '../../core/tenancy/tenant-scoped.repository';
 import { Membership } from '../../identity/entities/membership.entity';
+import { AuditService } from '../../platform/audit/audit.service';
 import { BoardBroadcaster } from '../../realtime/board.broadcaster';
 import { BoardEvent } from '../../realtime/board-events';
 import { IssueStatus } from '../issue-status.enum';
@@ -46,6 +47,7 @@ export class IssuesService {
     @InjectTenantRepo(Activity)
     private readonly activities: TenantScopedRepository<Activity>,
     private readonly board: BoardBroadcaster,
+    private readonly audit: AuditService,
   ) {}
 
   async create(actorId: string, dto: CreateIssueDto): Promise<Issue> {
@@ -86,6 +88,16 @@ export class IssuesService {
       BoardEvent.IssueCreated,
       full,
     );
+    // Platform audit trail (SRS: FR-PLAT-4). Stable eventId keeps it idempotent.
+    await this.audit.record({
+      eventId: `issue.created:${issue.id}`,
+      orgId: this.issues.orgId,
+      actorId,
+      action: 'issue.created',
+      targetType: 'issue',
+      targetId: issue.id,
+      metadata: { title: issue.title, projectId: issue.projectId },
+    });
     return full;
   }
 
