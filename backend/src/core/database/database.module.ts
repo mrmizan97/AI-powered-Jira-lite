@@ -1,25 +1,21 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { buildDataSourceOptions } from './data-source.options';
 
 /**
- * Wires TypeORM into Nest. Connection options come from the same builder the
- * CLI uses, so runtime and migrations never drift.
+ * Wires TypeORM into Nest. Connection options are built from the live
+ * environment with the very same builder the migration CLI uses, so runtime and
+ * migrations can never drift — they read the same DB_* variables at the same
+ * moment (app boot). ConfigModule has already loaded .env and validated the env
+ * by the time this factory runs, so reading process.env directly is safe and,
+ * unlike a snapshotted ConfigService value, honours any override made before the
+ * app starts (which is exactly what the Testcontainers e2e relies on).
  */
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        ...buildDataSourceOptions({
-          DB_HOST: config.get<string>('DB_HOST'),
-          DB_PORT: String(config.get<number>('DB_PORT')),
-          DB_USERNAME: config.get<string>('DB_USERNAME'),
-          DB_PASSWORD: config.get<string>('DB_PASSWORD'),
-          DB_NAME: config.get<string>('DB_NAME'),
-          DB_LOGGING: String(config.get<boolean>('DB_LOGGING')),
-        } as NodeJS.ProcessEnv),
+      useFactory: () => ({
+        ...buildDataSourceOptions(process.env),
         autoLoadEntities: true,
       }),
     }),
