@@ -69,6 +69,88 @@ h1 {
   background: var(--bad);
 }
 
+/* A bare dot (no modifier) reads as "off". */
+.dot {
+  background: #3a4255;
+}
+
 a {
   color: var(--accent);
+}
+
+/* --- M2 board --- */
+
+/* The board needs more room than the default narrow column. */
+main:has(.board) {
+  max-width: 1100px;
+}
+
+.board {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  overflow-x: auto;
+}
+
+.board-col {
+  flex: 1 1 0;
+  min-width: 220px;
+  background: var(--panel);
+  border: 1px solid #232a3a;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.board-col-head {
+  font-weight: 700;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-count {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+
+.board-card {
+  background: #1b2230;
+  border: 1px solid #2a3142;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: grab;
+}
+
+.board-card:active {
+  cursor: grabbing;
+}
+
+.board-card-title {
+  font-size: 0.92rem;
+  margin-bottom: 8px;
+}
+
+.board-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+
+.board-empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+  padding: 12px 0;
 }

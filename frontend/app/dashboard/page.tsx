@@ -154,6 +154,7 @@ function SignedIn({
         <p style={{ color: 'var(--muted)', marginBottom: 0 }}>
           Org <strong>{user.org.name}</strong> · role <strong>{user.role}</strong>
           {'  '}
+          <a style={{ marginLeft: 12 }} href="/board">Open board →</a>
           <button style={{ marginLeft: 12 }} onClick={onSignOut}>Sign out</button>
         </p>
       </div>

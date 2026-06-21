@@ -279,3 +279,151 @@ export const invitesApi = {
   revoke: (id: string) =>
     request<void>(`/invites/${id}`, { method: 'DELETE', auth: true }),
 };
+
+// --- M2: Tracker (projects, issues, board, comments, labels) ---
+
+export type IssueStatus = 'todo' | 'in_progress' | 'in_review' | 'done';
+export type IssuePriority = 'low' | 'medium' | 'high' | 'urgent';
+
+/** Board columns in display order — mirrors the backend workflow (FR-CORE-3). */
+export const BOARD_COLUMNS: { status: IssueStatus; label: string }[] = [
+  { status: 'todo', label: 'Todo' },
+  { status: 'in_progress', label: 'In Progress' },
+  { status: 'in_review', label: 'In Review' },
+  { status: 'done', label: 'Done' },
+];
+
+export interface Project {
+  id: string;
+  orgId: string;
+  teamId: string;
+  name: string;
+  key: string;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface Label {
+  id: string;
+  orgId: string;
+  name: string;
+  color: string;
+}
+
+/** Join row as returned by the API (issue.labels[].label is the Label). */
+export interface IssueLabelLink {
+  id: string;
+  labelId: string;
+  label: Label;
+}
+
+export interface Issue {
+  id: string;
+  orgId: string;
+  projectId: string;
+  title: string;
+  description: string | null;
+  status: IssueStatus;
+  priority: IssuePriority;
+  assigneeId: string | null;
+  dueDate: string | null;
+  position: number;
+  createdById: string;
+  labels?: IssueLabelLink[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Comment {
+  id: string;
+  issueId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface Activity {
+  id: string;
+  issueId: string;
+  actorId: string;
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+  createdAt: string;
+}
+
+export const projectsApi = {
+  list: () => request<Project[]>('/projects', { auth: true }),
+  get: (id: string) => request<Project>(`/projects/${id}`, { auth: true }),
+  create: (input: { name: string; key: string; teamId: string; description?: string }) =>
+    request<Project>('/projects', { method: 'POST', body: input, auth: true }),
+  remove: (id: string) =>
+    request<void>(`/projects/${id}`, { method: 'DELETE', auth: true }),
+};
+
+export const labelsApi = {
+  list: () => request<Label[]>('/labels', { auth: true }),
+  create: (name: string, color?: string) =>
+    request<Label>('/labels', { method: 'POST', body: { name, color }, auth: true }),
+  remove: (id: string) =>
+    request<void>(`/labels/${id}`, { method: 'DELETE', auth: true }),
+};
+
+export interface IssueQuery {
+  projectId?: string;
+  status?: IssueStatus;
+  priority?: IssuePriority;
+  assigneeId?: string;
+  labelId?: string;
+  q?: string;
+}
+
+export const issuesApi = {
+  list: (query: IssueQuery = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(query).filter(([, v]) => v) as [string, string][],
+    ).toString();
+    return request<Issue[]>(`/issues${qs ? `?${qs}` : ''}`, { auth: true });
+  },
+  get: (id: string) => request<Issue>(`/issues/${id}`, { auth: true }),
+  create: (input: {
+    projectId: string;
+    title: string;
+    description?: string;
+    status?: IssueStatus;
+    priority?: IssuePriority;
+    assigneeId?: string;
+    labelIds?: string[];
+  }) => request<Issue>('/issues', { method: 'POST', body: input, auth: true }),
+  update: (
+    id: string,
+    patch: Partial<{
+      title: string;
+      description: string;
+      status: IssueStatus;
+      priority: IssuePriority;
+      assigneeId: string | null;
+    }>,
+  ) => request<Issue>(`/issues/${id}`, { method: 'PATCH', body: patch, auth: true }),
+  move: (id: string, status: IssueStatus, position: number) =>
+    request<Issue>(`/issues/${id}/move`, {
+      method: 'PATCH',
+      body: { status, position },
+      auth: true,
+    }),
+  remove: (id: string) =>
+    request<void>(`/issues/${id}`, { method: 'DELETE', auth: true }),
+  activity: (id: string) =>
+    request<Activity[]>(`/issues/${id}/activity`, { auth: true }),
+};
+
+export const commentsApi = {
+  list: (issueId: string) =>
+    request<Comment[]>(`/issues/${issueId}/comments`, { auth: true }),
+  create: (issueId: string, body: string) =>
+    request<Comment>(`/issues/${issueId}/comments`, {
+      method: 'POST',
+      body: { body },
+      auth: true,
+    }),
+};
