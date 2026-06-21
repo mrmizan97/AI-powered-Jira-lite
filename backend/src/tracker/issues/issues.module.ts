@@ -1,0 +1,37 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { tenantRepositoryProvider } from '../../core/tenancy/tenant-repository.provider';
+import { Membership } from '../../identity/entities/membership.entity';
+import { RealtimeModule } from '../../realtime/realtime.module';
+import { Activity } from '../entities/activity.entity';
+import { Issue } from '../entities/issue.entity';
+import { IssueLabel } from '../entities/issue-label.entity';
+import { Label } from '../entities/label.entity';
+import { Project } from '../entities/project.entity';
+import { IssuesController } from './issues.controller';
+import { IssuesService } from './issues.service';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      Issue,
+      Project,
+      Membership,
+      Label,
+      IssueLabel,
+      Activity,
+    ]),
+    RealtimeModule,
+  ],
+  controllers: [IssuesController],
+  providers: [
+    IssuesService,
+    tenantRepositoryProvider(Issue),
+    tenantRepositoryProvider(Project),
+    tenantRepositoryProvider(Membership),
+    tenantRepositoryProvider(Label),
+    tenantRepositoryProvider(IssueLabel),
+    tenantRepositoryProvider(Activity),
+  ],
+})
+export class IssuesModule {}

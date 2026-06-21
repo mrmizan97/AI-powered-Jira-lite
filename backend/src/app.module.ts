@@ -12,6 +12,10 @@ import { MembersModule } from './identity/members/members.module';
 import { OrgsModule } from './identity/orgs/orgs.module';
 import { TeamsModule } from './identity/teams/teams.module';
 import { MetricsModule } from './observability/metrics.module';
+import { CommentsModule } from './tracker/comments/comments.module';
+import { IssuesModule } from './tracker/issues/issues.module';
+import { LabelsModule } from './tracker/labels/labels.module';
+import { ProjectsModule } from './tracker/projects/projects.module';
 
 @Module({
   imports: [
@@ -25,6 +29,11 @@ import { MetricsModule } from './observability/metrics.module';
     MembersModule,
     TeamsModule,
     InvitesModule,
+    // Core tracker (M2)
+    ProjectsModule,
+    IssuesModule,
+    CommentsModule,
+    LabelsModule,
     // Platform
     HealthModule,
     MetricsModule,
