@@ -30,15 +30,40 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
+      APP_ROLE: api
       DB_HOST: postgres
       DB_PORT: 5432
       DB_USERNAME: flowboard
       DB_PASSWORD: flowboard
       DB_NAME: flowboard
       DB_SYNCHRONIZE: 'false'
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       LOG_LEVEL: info
     ports:
       - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Runs the BullMQ processors (FR-PLAT-1). Same image as the API, no HTTP server.
+  worker:
+    build: ./backend
+    command: node dist/worker.js
+    environment:
+      NODE_ENV: production
+      APP_ROLE: worker
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: flowboard
+      DB_PASSWORD: flowboard
+      DB_NAME: flowboard
+      DB_SYNCHRONIZE: 'false'
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      LOG_LEVEL: info
     depends_on:
       postgres:
         condition: service_healthy
