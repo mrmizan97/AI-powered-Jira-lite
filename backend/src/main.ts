@@ -13,6 +13,14 @@ async function bootstrap() {
   // Structured logging (replaces the default Nest logger).
   app.useLogger(app.get(Logger));
 
+  // Allow the browser frontend to call the API cross-origin (FR-API).
+  app.enableCors({
+    origin: (config.get<string>('CORS_ORIGIN') ?? 'http://localhost:3000')
+      .split(',')
+      .map((o) => o.trim()),
+    credentials: true,
+  });
+
   // URI-based API versioning -> /v1/... (health & metrics are version-neutral).
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 

@@ -1,4 +1,4 @@
-import { plainToInstance, Transform } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -28,6 +28,7 @@ export class EnvironmentVariables {
   @IsOptional()
   NODE_ENV: NodeEnv = NodeEnv.Development;
 
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(65535)
@@ -36,6 +37,7 @@ export class EnvironmentVariables {
   @IsString()
   DB_HOST!: string;
 
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(65535)
@@ -61,6 +63,11 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   LOG_LEVEL = 'info';
+
+  /** Comma-separated list of allowed browser origins for CORS. */
+  @IsString()
+  @IsOptional()
+  CORS_ORIGIN = 'http://localhost:3000';
 
   // --- Auth / JWT (M1) ---
   @IsString()
