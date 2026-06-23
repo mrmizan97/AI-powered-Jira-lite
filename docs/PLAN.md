@@ -168,13 +168,25 @@ avatars, typing indicator, notifications bell, and a collaborative description e
 ## M5 — AI: Authoring & Triage
 **Goal:** first AI value; establish the resilient AI core.
 
-- [ ] `ai/llm`: **LlmService** — single entry to Claude; model routing, timeout/retry/backoff, fallback, prompt caching *(FR-AI-5/6/7, FR-PLAT-5)*.
-- [ ] `ai/prompts`: **versioned prompt registry** *(FR-AI-8)*.
-- [ ] `ai/authoring`: draft issue title+description (structured output, Haiku) *(FR-AI-1)*.
-- [ ] `ai/triage`: classify + suggest labels + priority on create (advisory) *(FR-AI-2)*.
-- [ ] AI input validation; basic PII handling *(FR-AI-10)*.
+- [x] `ai/llm`: **LlmService** — single entry point with model routing (per-call →
+      tenant config → provider default), per-request **timeout** + **retry/backoff** on
+      transient (429/5xx/network) faults, and graceful 503 degradation. Provider-agnostic
+      bring-your-own-key core (Anthropic/Gemini/OpenAI-compatible) resolving tenant config
+      with a global env **fallback** *(FR-AI-5/6/7, FR-PLAT-5)*. (Prompt caching is a
+      provider-specific optimisation deferred until token cost warrants it.)
+- [x] `ai/prompts`: **versioned prompt registry** — every prompt is version-pinned and
+      built from typed vars; features reference templates instead of inlining text *(FR-AI-8)*.
+- [x] `ai/authoring`: draft issue title+description from a one-liner via **structured
+      JSON output**, parsed and bounded *(FR-AI-1)*. (Uses the tenant's configured model
+      rather than hard-coding Haiku, so BYOK stays honoured.)
+- [x] `ai/triage`: advisory priority + label suggestions, constrained to the org's own
+      labels and the fixed priority scale — anything off-list is dropped *(FR-AI-2)*.
+- [x] AI input validation (bounded DTOs) + basic **PII redaction** (emails/phones/card &
+      SSN-shaped runs) applied before text leaves the system *(FR-AI-10)*.
 
-**Exit:** creating an issue from a one-liner works; new issues get triage suggestions; AI provider outage degrades gracefully.
+**Exit:** drafting an issue from a one-liner works; issues get advisory triage suggestions;
+AI provider outage / misconfig degrades gracefully to a clean 503. Verified by unit tests
+(PII redaction, triage validation) with the AI core wired into Swagger.
 **SRS:** FR-AI-1/2/5..8/10, FR-PLAT-5.
 
 ---
