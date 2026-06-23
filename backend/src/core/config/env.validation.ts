@@ -9,6 +9,7 @@ import {
   Min,
   validateSync,
 } from 'class-validator';
+import { LlmProvider } from '../../ai/llm/provider.enum';
 
 export enum NodeEnv {
   Development = 'development',
@@ -117,6 +118,47 @@ export class EnvironmentVariables {
   @IsEnum(AppRole)
   @IsOptional()
   APP_ROLE: AppRole = AppRole.All;
+
+  // --- AI / LLM (M5) ---
+  /**
+   * Secret used to encrypt tenant-supplied provider API keys at rest
+   * (AES-256-GCM, key derived via SHA-256). MUST be set to a long random value
+   * in any real deployment — the dev default is intentionally weak.
+   */
+  @IsString()
+  @IsOptional()
+  APP_ENCRYPTION_KEY = 'dev-insecure-encryption-key-change-me';
+
+  /**
+   * Optional global fallback provider, used when an org hasn't configured its
+   * own. Leave unset to require every org to bring its own key.
+   */
+  @IsEnum(LlmProvider)
+  @IsOptional()
+  LLM_PROVIDER?: LlmProvider;
+
+  /** Optional model override for the global fallback (else the adapter default). */
+  @IsString()
+  @IsOptional()
+  LLM_DEFAULT_MODEL = '';
+
+  /** Global fallback keys — only the one matching LLM_PROVIDER is used. */
+  @IsString()
+  @IsOptional()
+  ANTHROPIC_API_KEY = '';
+
+  @IsString()
+  @IsOptional()
+  GEMINI_API_KEY = '';
+
+  @IsString()
+  @IsOptional()
+  OPENAI_API_KEY = '';
+
+  /** Base URL for the OpenAI-compatible fallback (OpenAI, Groq, Ollama, …). */
+  @IsString()
+  @IsOptional()
+  OPENAI_BASE_URL = 'https://api.openai.com/v1';
 }
 
 export function validateEnv(config: Record<string, unknown>) {
