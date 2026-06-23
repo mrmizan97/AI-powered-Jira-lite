@@ -64,11 +64,26 @@ Health: `GET http://localhost:3001/health` · Metrics: `GET http://localhost:300
 
 Or run the whole stack: `docker compose up --build`.
 
+### Demo data
+
+Load a presentation-ready dataset (3 orgs, 19 users across Owner/Admin/Member roles, 8 projects,
+72 issues with labels and comments):
+
+```bash
+cd backend
+npm run migration:run      # ensure schema is up to date
+npm run seed               # idempotent — prints all login credentials
+```
+
+All demo accounts use the password `Passw0rd!`. See [docs/DEMO_DATA.md](docs/DEMO_DATA.md) for the
+full credential list and RBAC/tenant-isolation test snippets.
+
 ## Documentation
 
 - [Software Requirements Specification](docs/SRS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Implementation Plan & Roadmap](docs/PLAN.md)
+- [Demo Data & Test Credentials](docs/DEMO_DATA.md)
 
 ## Status
 
