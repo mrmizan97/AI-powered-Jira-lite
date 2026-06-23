@@ -194,15 +194,29 @@ AI provider outage / misconfig degrades gracefully to a clean 503. Verified by u
 ## M6 — AI: Per-Tenant RAG ("Ask Your Workspace")
 **Goal:** grounded Q&A over the org's own data, strictly isolated.
 
-- [ ] pgvector `embedding_chunk` table (carries `org_id`) + migration *(ADR-6)*.
-- [ ] Ingestion job: chunk → embed → upsert; re-index on data change *(FR-AI-3.1/3.5)*.
-- [ ] Retrieval **filtered by `org_id` before similarity** *(FR-AI-3.2)*.
-- [ ] **Hybrid search** (semantic + keyword) + re-ranking *(FR-AI-3.3)*.
-- [ ] Grounded answers **with citations**, **streamed** over SSE *(FR-AI-3.4, FR-AI-5)*.
-- [ ] Semantic cache of repeated queries *(FR-AI-7)*.
-- [ ] **Cross-tenant retrieval test** (Tenant A never retrieves Tenant B chunks) *(NFR-SEC-1/5)*.
+- [x] pgvector `embedding_chunk` table carrying `org_id`, with an HNSW cosine
+      index + a GIN index on a generated `content_tsv`; migration + image swap to
+      `pgvector/pgvector:pg16` *(ADR-6)*.
+- [x] Ingestion job (**BullMQ**): chunk → embed → upsert, replace-by-source so it's
+      idempotent; re-index enqueued from issue/comment create/update/delete, plus an
+      Owner/Admin backfill endpoint *(FR-AI-3.1/3.5)*. Embeddings are app-level
+      (OpenAI-compatible, 1536-dim) since the vector column is shared; unconfigured
+      degrades to no-op.
+- [x] Retrieval **filters by `org_id` as the first SQL predicate, before similarity**
+      *(FR-AI-3.2)* — tenant isolation is a hard predicate, not a ranking hint.
+- [x] **Hybrid search** (semantic cosine + keyword full-text) fused with **Reciprocal
+      Rank Fusion** *(FR-AI-3.3)*.
+- [x] Grounded answers **with citations** over **SSE** (a `citations` event then an
+      `answer` event); retrieved text treated as untrusted data, not instructions
+      *(FR-AI-3.4, FR-AI-5, NFR-SEC-5)*. (SSE emits the answer as one event; true
+      token-level streaming awaits a streaming `LlmService`.)
+- [x] **Semantic cache** of repeated queries — keyed by the question embedding
+      (cosine ≥ 0.95), per-tenant, short-lived in Redis *(FR-AI-7)*.
+- [x] **Cross-tenant retrieval e2e** (Testcontainers + pgvector): an org's chunk with a
+      vector identical to the query still never surfaces for another org *(NFR-SEC-1/5)*.
 
-**Exit:** ask a natural-language question, get a cited answer from only your org's data, streamed.
+**Exit:** ask a natural-language question, get a cited answer from only your org's data
+over SSE; the index stays in sync with writes; isolation proven by an automated test.
 **SRS:** FR-AI-3.*, FR-AI-5/7, NFR-SEC-5.
 
 ---
