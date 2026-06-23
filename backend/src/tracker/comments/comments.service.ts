@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { RagIngestionService } from '../../ai/rag/rag-ingestion.service';
 import { InjectTenantRepo } from '../../core/tenancy/tenant-repository.provider';
 import { TenantScopedRepository } from '../../core/tenancy/tenant-scoped.repository';
 import { Membership } from '../../identity/entities/membership.entity';
@@ -28,6 +29,7 @@ export class CommentsService {
     private readonly memberships: TenantScopedRepository<Membership>,
     private readonly board: BoardBroadcaster,
     private readonly notifications: NotificationsService,
+    private readonly rag: RagIngestionService,
   ) {}
 
   async create(
@@ -50,6 +52,7 @@ export class CommentsService {
       comment,
     );
     await this.notifyMentions(issueId, authorId, dto.body);
+    await this.rag.reindex(this.comments.orgId, 'comment', comment.id);
     return comment;
   }
 
@@ -94,5 +97,6 @@ export class CommentsService {
       where: { id: commentId, issueId },
     });
     await this.comments.deleteById(comment.id);
+    await this.rag.remove(this.comments.orgId, 'comment', comment.id);
   }
 }

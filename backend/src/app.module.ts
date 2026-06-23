@@ -3,6 +3,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthoringModule } from './ai/authoring/authoring.module';
 import { LlmModule } from './ai/llm/llm.module';
+import { RagModule } from './ai/rag/rag.module';
 import { TriageModule } from './ai/triage/triage.module';
 import { AuthModule } from './core/auth/auth.module';
 import { ConfigModule } from './core/config/config.module';
@@ -48,10 +49,11 @@ import { ProjectsModule } from './tracker/projects/projects.module';
     // Realtime collaboration (M4)
     NotificationsModule,
     // AI (M5) — provider-agnostic LLM core + bring-your-own-key config,
-    // issue authoring and advisory triage
+    // issue authoring, advisory triage, and per-tenant RAG
     LlmModule,
     AuthoringModule,
     TriageModule,
+    RagModule,
     // Platform
     HealthModule,
     MetricsModule,

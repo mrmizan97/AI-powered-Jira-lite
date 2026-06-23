@@ -159,6 +159,25 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   OPENAI_BASE_URL = 'https://api.openai.com/v1';
+
+  // --- RAG embeddings (M6) ---
+  /**
+   * App-level embeddings (not per-tenant): the pgvector column has a single fixed
+   * dimension shared across tenants, so the embedding model is an operator choice.
+   * Unset disables RAG ingestion/retrieval gracefully. OpenAI-compatible shape.
+   */
+  @IsString()
+  @IsOptional()
+  EMBEDDING_API_KEY = '';
+
+  @IsString()
+  @IsOptional()
+  EMBEDDING_BASE_URL = 'https://api.openai.com/v1';
+
+  /** Must be a 1536-dim model to match the embedding_chunk vector column. */
+  @IsString()
+  @IsOptional()
+  EMBEDDING_MODEL = 'text-embedding-3-small';
 }
 
 export function validateEnv(config: Record<string, unknown>) {

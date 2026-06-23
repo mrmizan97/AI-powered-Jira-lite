@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { RagModule } from '../../ai/rag/rag.module';
 import { tenantRepositoryProvider } from '../../core/tenancy/tenant-repository.provider';
 import { Membership } from '../../identity/entities/membership.entity';
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -26,6 +27,7 @@ import { IssuesService } from './issues.service';
     RealtimeModule,
     AuditModule,
     NotificationsModule,
+    RagModule,
   ],
   controllers: [IssuesController],
   providers: [

@@ -30,6 +30,7 @@ describe('IssuesService', () => {
   let board: { emitToBoard: jest.Mock };
   let audit: { record: jest.Mock };
   let notifications: { notify: jest.Mock };
+  let rag: { reindex: jest.Mock; remove: jest.Mock };
   let service: IssuesService;
 
   beforeEach(() => {
@@ -42,6 +43,10 @@ describe('IssuesService', () => {
     board = { emitToBoard: jest.fn().mockResolvedValue(undefined) };
     audit = { record: jest.fn().mockResolvedValue(undefined) };
     notifications = { notify: jest.fn().mockResolvedValue(undefined) };
+    rag = {
+      reindex: jest.fn().mockResolvedValue(undefined),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
 
     service = new IssuesService(
       issues as never,
@@ -53,6 +58,7 @@ describe('IssuesService', () => {
       board as unknown as BoardBroadcaster,
       audit as never,
       notifications as never,
+      rag as never,
     );
   });
 

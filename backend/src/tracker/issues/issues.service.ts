@@ -1,4 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { RagIngestionService } from '../../ai/rag/rag-ingestion.service';
 import { InjectTenantRepo } from '../../core/tenancy/tenant-repository.provider';
 import { TenantScopedRepository } from '../../core/tenancy/tenant-scoped.repository';
 import { Membership } from '../../identity/entities/membership.entity';
@@ -50,6 +51,7 @@ export class IssuesService {
     private readonly board: BoardBroadcaster,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly rag: RagIngestionService,
   ) {}
 
   async create(actorId: string, dto: CreateIssueDto): Promise<Issue> {
@@ -100,6 +102,8 @@ export class IssuesService {
       targetId: issue.id,
       metadata: { title: issue.title, projectId: issue.projectId },
     });
+    // Keep the RAG index in sync (FR-AI-3.5) — best-effort, never blocks create.
+    await this.rag.reindex(this.issues.orgId, 'issue', issue.id);
     return full;
   }
 
@@ -201,6 +205,10 @@ export class IssuesService {
       BoardEvent.IssueUpdated,
       full,
     );
+    // Re-index only when the embeddable text (title/description) actually changed.
+    if (changes.some((c) => c.field === 'title' || c.field === 'description')) {
+      await this.rag.reindex(this.issues.orgId, 'issue', id);
+    }
     return full;
   }
 
@@ -267,6 +275,7 @@ export class IssuesService {
         actorId,
       },
     );
+    await this.rag.reindex(this.issues.orgId, 'issue', id);
     return full;
   }
 
@@ -279,6 +288,7 @@ export class IssuesService {
       BoardEvent.IssueDeleted,
       { id },
     );
+    await this.rag.remove(this.issues.orgId, 'issue', id);
   }
 
   // --- Labels on an issue (SRS: FR-CORE-7) ---
