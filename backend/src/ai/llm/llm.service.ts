@@ -3,6 +3,9 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { TenantContext } from '../../core/tenancy/tenant-context';
+import { AiBudgetService } from '../../platform/metering/ai-budget.service';
+import { MeteringService } from '../../platform/metering/metering.service';
 import { LlmConfigService } from './llm-config.service';
 import { ChatMessage, ChatOptions, ChatResult } from './llm.types';
 import { LlmProvider } from './provider.enum';
@@ -36,19 +39,29 @@ export class LlmService {
   constructor(
     private readonly config: LlmConfigService,
     private readonly registry: ProviderRegistry,
+    private readonly tenant: TenantContext,
+    private readonly metering: MeteringService,
+    private readonly budget: AiBudgetService,
   ) {}
 
   async chat(
     messages: ChatMessage[],
     options: ChatOptions = {},
   ): Promise<ChatResult> {
+    const orgId = this.tenant.orgId;
+    // Enforce the tenant's AI budget before spending any tokens (FR-PLAT-3).
+    await this.budget.assertWithinBudget(orgId);
+    void this.recordActive(orgId);
+
     const resolved = await this.config.resolve();
     const adapter = this.registry.get(resolved.provider);
     let lastErr: unknown;
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
-        return await adapter.chat(messages, resolved, options);
+        const result = await adapter.chat(messages, resolved, options);
+        await this.meter(orgId, result);
+        return result;
       } catch (err) {
         lastErr = err;
         if (attempt < MAX_ATTEMPTS && this.isRetryable(err)) {
@@ -122,6 +135,26 @@ export class LlmService {
       return JSON.parse(candidate.slice(start, end + 1));
     } catch {
       return null;
+    }
+  }
+
+  /** Record token spend for this call — best-effort, never fails the call. */
+  private async meter(orgId: string, result: ChatResult): Promise<void> {
+    const tokens =
+      (result.usage?.inputTokens ?? 0) + (result.usage?.outputTokens ?? 0);
+    try {
+      await this.metering.recordTokens(orgId, tokens);
+    } catch (err) {
+      this.logger.warn(`Failed to record AI usage: ${(err as Error).message}`);
+    }
+  }
+
+  /** Mark the acting user active this period — best-effort. */
+  private async recordActive(orgId: string): Promise<void> {
+    try {
+      await this.metering.recordActiveUser(orgId, this.tenant.userId);
+    } catch {
+      /* a metering hiccup must never break an AI call */
     }
   }
 

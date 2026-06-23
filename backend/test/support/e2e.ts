@@ -19,6 +19,8 @@ import { TeamMember } from '../../src/identity/entities/team-member.entity';
 import { Team } from '../../src/identity/entities/team.entity';
 import { User } from '../../src/identity/entities/user.entity';
 import { AuditLog } from '../../src/platform/audit/entities/audit-log.entity';
+import { AiBudget } from '../../src/platform/metering/entities/ai-budget.entity';
+import { UsageCounter } from '../../src/platform/metering/entities/usage-counter.entity';
 import { Notification } from '../../src/realtime/notifications/entities/notification.entity';
 import { Activity } from '../../src/tracker/entities/activity.entity';
 import { Comment } from '../../src/tracker/entities/comment.entity';
@@ -34,6 +36,7 @@ import { InitNotifications1719200000000 } from '../../src/core/database/migratio
 import { InitAiProviderConfig1719300000000 } from '../../src/core/database/migrations/1719300000000-InitAiProviderConfig';
 import { InitRagEmbeddings1719400000000 } from '../../src/core/database/migrations/1719400000000-InitRagEmbeddings';
 import { InitAgentActions1719500000000 } from '../../src/core/database/migrations/1719500000000-InitAgentActions';
+import { InitMetering1719600000000 } from '../../src/core/database/migrations/1719600000000-InitMetering';
 
 /** Every entity and migration, so the test schema always matches production. */
 const ENTITIES = [
@@ -55,6 +58,8 @@ const ENTITIES = [
   AiProviderConfig,
   EmbeddingChunk,
   AgentAction,
+  UsageCounter,
+  AiBudget,
 ];
 const MIGRATIONS = [
   InitIdentity1718800000000,
@@ -65,6 +70,7 @@ const MIGRATIONS = [
   InitAiProviderConfig1719300000000,
   InitRagEmbeddings1719400000000,
   InitAgentActions1719500000000,
+  InitMetering1719600000000,
 ];
 
 export interface TestApp {

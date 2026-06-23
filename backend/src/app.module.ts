@@ -20,6 +20,7 @@ import { TeamsModule } from './identity/teams/teams.module';
 import { MetricsModule } from './observability/metrics.module';
 import { AuditModule } from './platform/audit/audit.module';
 import { JobsModule } from './platform/jobs/jobs.module';
+import { MeteringModule } from './platform/metering/metering.module';
 import { NotificationsModule } from './realtime/notifications/notifications.module';
 import { CommentsModule } from './tracker/comments/comments.module';
 import { IssuesModule } from './tracker/issues/issues.module';
@@ -36,6 +37,8 @@ import { ProjectsModule } from './tracker/projects/projects.module';
     // Platform plumbing (M3): queue must load before modules that register queues
     JobsModule,
     AuditModule,
+    // Usage metering + AI budgets (M8); global so the AI chokepoint can use it
+    MeteringModule,
     // Identity & access (M1)
     AuthModule,
     OrgsModule,
