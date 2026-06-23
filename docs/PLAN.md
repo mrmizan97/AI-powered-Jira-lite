@@ -224,12 +224,25 @@ over SSE; the index stays in sync with writes; isolation proven by an automated 
 ## M7 — AI: RBAC-Aware Agent
 **Goal:** an assistant that can *act*, never beyond the user's authority.
 
-- [ ] `ai/agent`: tool registry bound to the invoking user's `TenantContext` + roles *(FR-AI-4.1/4.2, ADR-8)*.
-- [ ] Tools: create issue, assign, query, summarize — each **re-checks RBAC** *(FR-AI-4.2)*.
-- [ ] Multi-step planning with **guardrails** (max steps, per-role allow-list) *(FR-AI-4.3)*.
-- [ ] **Agent action audit log** (`AgentAction`) for every tool call *(FR-AI-4.4)*.
-- [ ] Streamed agent responses *(FR-AI-5)*.
-- [ ] Test: agent cannot perform an action the user lacks permission for.
+- [x] `ai/agent`: a tool registry bound to the invoking user's `TenantContext` +
+      role; tools reuse the real `IssuesService`, so an agent action takes the same
+      audited / broadcast / re-indexed path as a human one *(FR-AI-4.1/4.2, ADR-8)*.
+- [x] Tools: `query_issues`, `create_issue`, `assign_issue`, `delete_issue` (Admin+),
+      each gated by a per-tool `minRole` **re-checked before every call** — a
+      disallowed call is denied and audited, never executed *(FR-AI-4.2)*. (Summarize
+      is the agent's final synthesized answer, not a side-effecting tool.)
+- [x] A bounded ReAct loop: the model proposes a JSON action, the agent executes or
+      denies, feeds the result back, and finalizes — **guardrails**: `MAX_STEPS=8` and
+      a per-role allow-list *(FR-AI-4.3)*.
+- [x] **Agent action audit log** (`agent_actions`) — one row per tool attempt incl.
+      denials, grouped by run, Admin-readable *(FR-AI-4.4)*.
+- [x] Agent steps **streamed over SSE** (one event per step, then the answer) *(FR-AI-5)*.
+- [x] Tests: a Member's attempt at the Admin-only delete tool is denied + audited and
+      never executes; plus happy-path, Admin-elevation, and step-budget guardrail.
+
+**Exit:** "summarize overdue bugs and assign them" works for an Admin and is blocked
+appropriately for a Member; every action is audited. Verified by unit tests.
+**SRS:** FR-AI-4.*, FR-AI-5.
 
 **Exit:** "summarize overdue bugs and assign them" works for an Admin and is blocked appropriately for a Member.
 **SRS:** FR-AI-4.*, FR-AI-5.
