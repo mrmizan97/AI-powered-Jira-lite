@@ -7,6 +7,7 @@ import {
 import { GenericContainer, StartedTestContainer, Wait } from 'testcontainers';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { AgentAction } from '../../src/ai/agent/entities/agent-action.entity';
 import { AiProviderConfig } from '../../src/ai/llm/entities/ai-provider-config.entity';
 import { EmbeddingChunk } from '../../src/ai/rag/entities/embedding-chunk.entity';
 import { buildDataSourceOptions } from '../../src/core/database/data-source.options';
@@ -32,6 +33,7 @@ import { AddDescriptionVersion1719100000000 } from '../../src/core/database/migr
 import { InitNotifications1719200000000 } from '../../src/core/database/migrations/1719200000000-InitNotifications';
 import { InitAiProviderConfig1719300000000 } from '../../src/core/database/migrations/1719300000000-InitAiProviderConfig';
 import { InitRagEmbeddings1719400000000 } from '../../src/core/database/migrations/1719400000000-InitRagEmbeddings';
+import { InitAgentActions1719500000000 } from '../../src/core/database/migrations/1719500000000-InitAgentActions';
 
 /** Every entity and migration, so the test schema always matches production. */
 const ENTITIES = [
@@ -52,6 +54,7 @@ const ENTITIES = [
   Notification,
   AiProviderConfig,
   EmbeddingChunk,
+  AgentAction,
 ];
 const MIGRATIONS = [
   InitIdentity1718800000000,
@@ -61,6 +64,7 @@ const MIGRATIONS = [
   InitNotifications1719200000000,
   InitAiProviderConfig1719300000000,
   InitRagEmbeddings1719400000000,
+  InitAgentActions1719500000000,
 ];
 
 export interface TestApp {

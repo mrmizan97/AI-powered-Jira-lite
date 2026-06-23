@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AgentModule } from './ai/agent/agent.module';
 import { AuthoringModule } from './ai/authoring/authoring.module';
 import { LlmModule } from './ai/llm/llm.module';
 import { RagModule } from './ai/rag/rag.module';
@@ -49,11 +50,12 @@ import { ProjectsModule } from './tracker/projects/projects.module';
     // Realtime collaboration (M4)
     NotificationsModule,
     // AI (M5) — provider-agnostic LLM core + bring-your-own-key config,
-    // issue authoring, advisory triage, and per-tenant RAG
+    // issue authoring, advisory triage, per-tenant RAG, and the RBAC-aware agent
     LlmModule,
     AuthoringModule,
     TriageModule,
     RagModule,
+    AgentModule,
     // Platform
     HealthModule,
     MetricsModule,

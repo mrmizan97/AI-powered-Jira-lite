@@ -39,5 +39,8 @@ import { IssuesService } from './issues.service';
     tenantRepositoryProvider(IssueLabel),
     tenantRepositoryProvider(Activity),
   ],
+  // Exported so the RBAC-aware agent (M7) can drive issue actions through the
+  // same audited/broadcast/re-indexed service path as human callers.
+  exports: [IssuesService],
 })
 export class IssuesModule {}
