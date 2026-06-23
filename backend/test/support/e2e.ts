@@ -7,6 +7,8 @@ import {
 import { GenericContainer, StartedTestContainer, Wait } from 'testcontainers';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { AiProviderConfig } from '../../src/ai/llm/entities/ai-provider-config.entity';
+import { EmbeddingChunk } from '../../src/ai/rag/entities/embedding-chunk.entity';
 import { buildDataSourceOptions } from '../../src/core/database/data-source.options';
 import { RefreshToken } from '../../src/core/auth/entities/refresh-token.entity';
 import { Invite } from '../../src/identity/entities/invite.entity';
@@ -28,6 +30,8 @@ import { InitTracker1718900000000 } from '../../src/core/database/migrations/171
 import { InitAudit1719000000000 } from '../../src/core/database/migrations/1719000000000-InitAudit';
 import { AddDescriptionVersion1719100000000 } from '../../src/core/database/migrations/1719100000000-AddDescriptionVersion';
 import { InitNotifications1719200000000 } from '../../src/core/database/migrations/1719200000000-InitNotifications';
+import { InitAiProviderConfig1719300000000 } from '../../src/core/database/migrations/1719300000000-InitAiProviderConfig';
+import { InitRagEmbeddings1719400000000 } from '../../src/core/database/migrations/1719400000000-InitRagEmbeddings';
 
 /** Every entity and migration, so the test schema always matches production. */
 const ENTITIES = [
@@ -46,6 +50,8 @@ const ENTITIES = [
   Activity,
   AuditLog,
   Notification,
+  AiProviderConfig,
+  EmbeddingChunk,
 ];
 const MIGRATIONS = [
   InitIdentity1718800000000,
@@ -53,6 +59,8 @@ const MIGRATIONS = [
   InitAudit1719000000000,
   AddDescriptionVersion1719100000000,
   InitNotifications1719200000000,
+  InitAiProviderConfig1719300000000,
+  InitRagEmbeddings1719400000000,
 ];
 
 export interface TestApp {
@@ -68,7 +76,8 @@ export interface TestApp {
  * app's Redis-backed plumbing (queue, health) is really exercised.
  */
 export async function startTestApp(): Promise<TestApp> {
-  const pg = await new PostgreSqlContainer('postgres:16-alpine')
+  // pgvector image so RAG migrations (CREATE EXTENSION vector) run in e2e.
+  const pg = await new PostgreSqlContainer('pgvector/pgvector:pg16')
     .withDatabase('flowboard')
     .withUsername('flowboard')
     .withPassword('flowboard')
