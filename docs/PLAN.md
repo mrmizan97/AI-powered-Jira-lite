@@ -252,8 +252,12 @@ appropriately for a Member; every action is audited. Verified by unit tests.
 ## M8 — Billing, Metering, Hardening & Evals
 **Goal:** make it production-shaped and prove AI quality.
 
-- [ ] `platform/metering`: per-tenant usage (AI tokens, active users) *(FR-PLAT-2)*.
-- [ ] Per-tenant **AI budgets/limits** with clear throttling errors *(FR-PLAT-3)*.
+- [x] `platform/metering`: per-tenant usage — AI **tokens** as an atomic per-period
+      counter in Postgres, **active users** as a per-period Redis set; metered at the
+      single `LlmService` chokepoint so every token is counted once *(FR-PLAT-2)*.
+- [x] Per-tenant **AI budgets/limits**: an optional monthly token cap (Owner/Admin
+      sets it); the chokepoint throttles with a clear **429 `ai_budget_exceeded`**
+      before spending tokens, and a `/v1/usage` endpoint shows usage + remaining *(FR-PLAT-3)*.
 - [ ] `platform/billing`: **Stripe** subscriptions + usage records + webhook signature verify *(FR-PLAT-2, NFR-SEC-6)*.
 - [ ] `identity/api-keys` *(FR-TEN-7)* and `platform/webhooks` (signed, retried) *(FR-TEN-8)*.
 - [ ] `ai/evals`: **golden-set RAG eval** harness, gated in CI *(FR-AI-9, NFR-TEST-3)*.
