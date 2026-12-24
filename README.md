@@ -2,7 +2,7 @@
 
 A multi-tenant, Jira-style issue tracker with live Kanban boards and an AI layer that stays inside each tenant's data and each user's permissions.
 
-[![CI](https://github.com/mrmizan97/Jira-lite/actions/workflows/ci.yml/badge.svg)](https://github.com/mrmizan97/Jira-lite/actions/workflows/ci.yml)
+[![CI](https://github.com/mrmizan97/AI-powered-Jira-lite/actions/workflows/ci.yml/badge.svg)](https://github.com/mrmizan97/AI-powered-Jira-lite/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![NestJS](https://img.shields.io/badge/NestJS-10-E0234E?logo=nestjs&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=nextdotjs&logoColor=white)
@@ -88,8 +88,8 @@ App instances keep no state of their own. Presence, the board replay log and Soc
 1. Start Postgres (pgvector image) and Redis:
 
    ```bash
-   git clone https://github.com/mrmizan97/Jira-lite.git
-   cd Jira-lite
+   git clone https://github.com/mrmizan97/AI-powered-Jira-lite.git
+   cd AI-powered-Jira-lite
    docker compose up -d postgres redis
    ```
 
